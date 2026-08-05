@@ -4,169 +4,120 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Conjecture Checker — WASMTea</title>
+  <meta name="description" content="Batch-compute 40+ graph invariants over Graph6 files or generator parameter sweeps, evaluate a conjecture across every graph, and filter straight to the counterexamples." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍵</text></svg>" />
+  <link rel="stylesheet" href="css/app.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: #1a1a2e; color: #eee;
-      font-family: system-ui, sans-serif;
-      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
-    }
-    header {
-      display: flex; align-items: center; gap: 1rem;
-      padding: 0.6rem 1.2rem; background: #16213e;
-      border-bottom: 1px solid #0f3460; flex-shrink: 0;
-    }
-    header h1 { font-size: 1rem; font-weight: 600; color: #e94560; }
-    header a   { margin-left: auto; font-size: 0.78rem; color: #555; text-decoration: none; }
-    header a:hover { color: #888; }
-
-    .main { display: flex; flex: 1; overflow: hidden; }
-
-    /* ── controls panel ──────────────────────────────────────────────────── */
-    #controls {
-      width: 300px; flex-shrink: 0;
-      background: #16213e; border-right: 1px solid #0f3460;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
     #controls-scroll { flex: 1; overflow-y: auto; padding: 0.8rem; }
+    #controls-footer { flex-shrink: 0; padding: 0.7rem 0.8rem; border-top: 1px solid var(--line); }
+    #run-status { font-size: 0.74rem; color: var(--text-3); margin-top: 0.45rem; text-align: center; }
 
-    .sec-title {
-      font-size: 0.65rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.08em; color: #4a9eff;
-      padding-bottom: 0.3rem; margin-bottom: 0.5rem;
-      border-bottom: 1px solid #0f3460;
-    }
-    .section { margin-bottom: 1.1rem; }
+    .file-info { font-size: 0.74rem; color: var(--text-3); margin-top: 0.25rem; }
 
-    .radio-row { display: flex; gap: 1rem; margin-bottom: 0.6rem; }
-    .radio-row label { font-size: 0.8rem; color: #aaa; cursor: pointer; display: flex; align-items: center; gap: 0.3rem; }
-
-    .field { margin-bottom: 0.45rem; }
-    .field label { display: block; font-size: 0.73rem; color: #888; margin-bottom: 0.2rem; }
-    .field input, .field select, .field textarea {
-      width: 100%; padding: 0.3rem 0.5rem;
-      background: #0f3460; border: 1px solid #1a4a8a;
-      border-radius: 4px; color: #eee; font-size: 0.8rem;
-    }
-    .field textarea { resize: vertical; min-height: 2.5rem; font-family: monospace; }
-    .field input[type=file] { padding: 0.2rem; cursor: pointer; }
-
-    .file-info { font-size: 0.72rem; color: #555; margin-top: 0.2rem; }
-
+    /* Sweep ranges: the old build printed each parameter name twice and gave
+       no way to edit the step, even though the sweep already honoured it. */
     .range-row {
-      display: grid; grid-template-columns: 1fr 1fr 1fr;
-      gap: 0.3rem; align-items: end; margin-bottom: 0.3rem;
+      display: grid; grid-template-columns: 3.2rem 1fr 1fr 1fr;
+      gap: 0.35rem; align-items: end; margin-bottom: 0.4rem;
     }
-    .range-row label { font-size: 0.7rem; color: #777; display: block; margin-bottom: 0.15rem; }
-    .range-row input {
-      width: 100%; padding: 0.25rem 0.3rem;
-      background: #0f3460; border: 1px solid #1a4a8a;
-      border-radius: 4px; color: #eee; font-size: 0.78rem; text-align: center;
+    .range-row .range-name {
+      font-size: 0.78rem; color: var(--text-2); padding-bottom: 0.35rem;
+      overflow: hidden; text-overflow: ellipsis;
     }
-    .range-row .range-name { font-size: 0.73rem; color: #aaa; padding-top: 1.2rem; }
+    .range-row label { font-size: 0.68rem; color: var(--text-3); display: block; margin-bottom: 0.15rem; }
+    .range-row input { text-align: center; padding: 0.26rem 0.2rem; font-size: 0.78rem; }
+    .range-head { font-size: 0.68rem; color: var(--text-4); }
 
-    #gen-count { font-size: 0.7rem; color: #555; margin-top: 0.25rem; }
+    #gen-count { font-size: 0.74rem; color: var(--text-3); margin-top: 0.3rem; }
+    #gen-count.heavy { color: var(--warn); font-weight: 600; }
 
-    /* Metric checkboxes */
-    details.metric-group { margin-bottom: 0.3rem; }
-    details.metric-group > summary {
-      font-size: 0.65rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.07em; color: #4a9eff; padding: 0.25rem 0;
-      border-bottom: 1px solid #0f3460; cursor: pointer; list-style: none;
-      display: flex; justify-content: space-between; align-items: center;
-      user-select: none;
-    }
-    details.metric-group > summary::after {
-      content: '▶'; font-size: 0.5rem; color: #4a9eff; transition: transform 0.15s;
-    }
-    details.metric-group[open] > summary::after { transform: rotate(90deg); }
-    details.metric-group > summary::-webkit-details-marker { display: none; }
-    .metric-list { padding: 0.2rem 0 0.2rem 0.2rem; }
+    .metric-list { padding: 0.2rem 0 0.25rem; }
     .metric-check {
-      display: flex; align-items: center; gap: 0.4rem;
-      padding: 0.18rem 0; font-size: 0.75rem; color: #aaa; cursor: pointer;
+      display: flex; align-items: center; gap: 0.45rem;
+      padding: 0.2rem 0; font-size: 0.76rem; color: var(--text-2); cursor: pointer;
     }
-    .metric-check input { cursor: pointer; accent-color: #4a9eff; }
-    .group-ctrl { font-size: 0.65rem; color: #4a9eff; cursor: pointer; margin-left: auto; }
+    .metric-check:hover { color: var(--text); }
+    .group-ctrl {
+      font-size: 0.66rem; color: var(--primary); cursor: pointer;
+      background: none; border: none; font-family: inherit; padding: 0 0.2rem;
+    }
     .group-ctrl:hover { text-decoration: underline; }
 
-    #controls-footer { flex-shrink: 0; padding: 0.7rem 0.8rem; border-top: 1px solid #0f3460; }
-    #btn-run {
-      width: 100%; padding: 0.5rem; background: #e94560;
-      border: none; border-radius: 4px; color: #fff;
-      font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.15s;
+    .expr-help { font-size: 0.7rem; color: var(--text-3); line-height: 1.6; margin-top: 0.3rem; }
+    .expr-help code {
+      background: var(--raised); padding: 0.05rem 0.3rem;
+      border-radius: 3px; font-size: 0.68rem; color: var(--text-2);
     }
-    #btn-run:hover    { background: #c73652; }
-    #btn-run:disabled { background: #555; cursor: default; }
-    #run-status { font-size: 0.72rem; color: #555; margin-top: 0.4rem; text-align: center; }
+    .expr-error {
+      font-size: 0.72rem; color: var(--danger); margin-top: 0.3rem;
+      display: flex; gap: 0.35rem; align-items: flex-start;
+    }
+    .expr-error[hidden] { display: none; }
 
-    /* ── results panel ───────────────────────────────────────────────────── */
-    #results {
-      flex: 1; display: flex; flex-direction: column; overflow: hidden;
+    .example-row { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.4rem; }
+    .example {
+      font-family: ui-monospace, monospace; font-size: 0.67rem;
+      padding: 0.2rem 0.45rem; border-radius: var(--r-sm);
+      background: var(--raised); border: 1px solid var(--line);
+      color: var(--text-3); cursor: pointer;
     }
+    .example:hover { color: var(--text); border-color: var(--primary); }
+
     .results-bar {
-      flex-shrink: 0; display: flex; align-items: center; gap: 1rem;
-      padding: 0.5rem 1rem; background: #16213e;
-      border-bottom: 1px solid #0f3460; font-size: 0.78rem; color: #555;
-    }
-    .results-bar .summary { flex: 1; }
-    .results-bar .conjecture-summary { color: #aaa; font-size: 0.73rem; }
-    #btn-download {
-      padding: 0.25rem 0.75rem; background: #0f3460;
-      border: 1px solid #1a4a8a; border-radius: 4px;
-      color: #ccc; font-size: 0.78rem; cursor: pointer; transition: background 0.15s;
-    }
-    #btn-download:hover    { background: #1a4a8a; color: #fff; }
-    #btn-download:disabled { opacity: 0.4; cursor: default; }
-
-    .table-wrap {
-      flex: 1; overflow: auto; padding: 0.5rem;
+      flex-shrink: 0; display: flex; align-items: center; gap: 0.7rem;
+      padding: 0.5rem 0.8rem; background: var(--surface);
+      border-bottom: 1px solid var(--line); font-size: 0.78rem;
+      color: var(--text-3); flex-wrap: wrap;
     }
 
-    table {
-      border-collapse: collapse; font-size: 0.75rem; white-space: nowrap;
+    /* Preview of the graph behind a clicked row — closes the loop between
+       "row 3,400 is a counterexample" and actually seeing it. */
+    #preview {
+      position: absolute; right: 1rem; bottom: 1rem; z-index: 20;
+      width: 260px; background: var(--surface);
+      border: 1px solid var(--line); border-radius: var(--r-md);
+      box-shadow: var(--shadow); overflow: hidden;
     }
-    th {
-      position: sticky; top: 0; background: #16213e;
-      padding: 0.35rem 0.6rem; text-align: left;
-      color: #4a9eff; font-weight: 700; font-size: 0.65rem;
-      text-transform: uppercase; letter-spacing: 0.05em;
-      border-bottom: 2px solid #0f3460; z-index: 1;
+    #preview[hidden] { display: none; }
+    #preview .head {
+      display: flex; align-items: center; gap: 0.4rem;
+      padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line);
+      font-size: 0.74rem; font-weight: 600; color: var(--text);
     }
-    td {
-      padding: 0.28rem 0.6rem; border-bottom: 1px solid #0f3460;
-      color: #aaa; font-variant-numeric: tabular-nums;
+    #preview .head button {
+      margin-left: auto; background: none; border: none; color: var(--text-4);
+      cursor: pointer; font-size: 1rem; line-height: 1; font-family: inherit;
     }
-    tr:hover td { background: rgba(74,158,255,0.06); }
-    td.g6 { font-family: monospace; font-size: 0.7rem; color: #666; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-    td.val-true  { color: #4caf50; font-weight: 600; }
-    td.val-false { color: #e94560; font-weight: 600; }
-    td.val-na    { color: #444; font-style: italic; }
+    #preview .head button:hover { color: var(--text); }
+    #preview canvas { display: block; width: 100%; height: 190px; background: var(--bg); }
+    #preview .foot {
+      padding: 0.4rem 0.6rem; font-size: 0.7rem; color: var(--text-3);
+      font-family: ui-monospace, monospace; word-break: break-all;
+      border-top: 1px solid var(--line-soft);
+    }
 
-    tr.row-pass td:first-child { border-left: 3px solid #4caf50; }
-    tr.row-fail td:first-child { border-left: 3px solid #e94560; }
-    tr.row-err  td:first-child { border-left: 3px solid #888; }
-
-    .empty-msg { padding: 3rem; text-align: center; color: #444; font-size: 0.85rem; }
+    #results { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; min-width: 0; }
   </style>
 </head>
-<body>
+<body class="app-shell">
 
-<header>
-  <h1>Conjecture Checker</h1>
-  <span style="font-size:0.75rem;color:#555">Batch-compute graph metrics · test conjectures</span>
-  <a href="graph.html">← Editor</a>
+<header class="app-header">
+  <h1>WASM<span class="mark">Tea</span></h1>
+  <div id="nav-slot"></div>
+  <div class="header-sep"></div>
+  <span class="meta">Batch-compute metrics · test conjectures</span>
+  <span class="spacer"></span>
+  <button class="btn btn-icon" id="theme-toggle" type="button" title="Toggle colour theme" aria-label="Toggle colour theme">◐</button>
+  <button class="btn btn-icon drawer-toggle" id="drawer-toggle" type="button" aria-label="Toggle panel" style="display:none">☰</button>
 </header>
 
 <div class="main">
 
-  <!-- ── controls ─────────────────────────────────────────────────────────── -->
-  <div id="controls">
+  <div class="sidebar left" id="controls">
     <div id="controls-scroll">
 
-      <!-- Graph source -->
       <div class="section">
-        <div class="sec-title">Graph Source</div>
+        <div class="sec-title">Graph source</div>
         <div class="radio-row">
           <label><input type="radio" name="src" value="file" checked> G6 file</label>
           <label><input type="radio" name="src" value="gen"> Generator sweep</label>
@@ -174,15 +125,15 @@
 
         <div id="src-file">
           <div class="field">
-            <label>Load .g6 / .graph6 file (one graph per line)</label>
+            <label for="g6-file">Graph6 file — one graph per line</label>
             <input type="file" id="g6-file" accept=".g6,.graph6,.txt">
           </div>
           <div class="file-info" id="file-info">No file loaded.</div>
         </div>
 
-        <div id="src-gen" style="display:none">
+        <div id="src-gen" hidden>
           <div class="field">
-            <label>Generator</label>
+            <label for="gen-select">Generator</label>
             <select id="gen-select"></select>
           </div>
           <div id="gen-param-ranges"></div>
@@ -190,59 +141,97 @@
         </div>
       </div>
 
-      <!-- Conjecture expression -->
       <div class="section">
-        <div class="sec-title">Conjecture <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:0.7rem;color:#555">(optional)</span></div>
+        <div class="sec-title">Conjecture <span class="cap">(optional)</span></div>
         <div class="field">
-          <textarea id="conjecture" placeholder="e.g. wiener <= n*(n-1)/2&#10;     spectralRadius <= maxDeg&#10;     m1 >= 4*m/n * m"></textarea>
+          <label for="conjecture" class="sr-only">Conjecture expression</label>
+          <textarea id="conjecture" spellcheck="false"
+                    placeholder="wiener &lt;= n*(n-1)/2"></textarea>
         </div>
-        <div style="font-size:0.68rem;color:#444;line-height:1.5">
-          JavaScript expression. Variable names = metric IDs below.<br>
-          Red rows = counterexamples (false).
+        <div class="expr-error" id="expr-error" hidden><span>⚠</span><span id="expr-error-msg"></span></div>
+        <div class="expr-help">
+          A JavaScript expression over the metric names below. Rows that fail are
+          your counterexamples.
+        </div>
+        <div class="example-row" id="examples">
+          <button type="button" class="example" data-expr="wiener <= n*(n-1)/2">wiener &lt;= n*(n-1)/2</button>
+          <button type="button" class="example" data-expr="spectralRadius <= maxDeg">spectralRadius &lt;= maxDeg</button>
+          <button type="button" class="example" data-expr="m1 <= n*m">m1 &lt;= n*m</button>
+          <button type="button" class="example" data-expr="clique <= chromGreedy">clique &lt;= chromGreedy</button>
         </div>
       </div>
 
-      <!-- Metrics -->
       <div class="section">
-        <div class="sec-title">Metrics to compute</div>
+        <div class="sec-title">
+          Metrics
+          <span class="spacer"></span>
+          <span class="cap" id="metric-count"></span>
+        </div>
         <div id="metrics-list"></div>
       </div>
 
-    </div><!-- /controls-scroll -->
+    </div>
 
     <div id="controls-footer">
-      <button id="btn-run">Run</button>
+      <button class="btn btn-primary btn-block" id="btn-run" type="button">Run</button>
+      <div class="progress" id="progress" hidden><span id="progress-bar" style="width:0%"></span></div>
       <div id="run-status"></div>
-    </div>
-  </div><!-- /controls -->
-
-  <!-- ── results ──────────────────────────────────────────────────────────── -->
-  <div id="results">
-    <div class="results-bar">
-      <span class="summary" id="result-summary">No results yet.</span>
-      <span class="conjecture-summary" id="conj-summary"></span>
-      <button id="btn-download" disabled>Download CSV</button>
-    </div>
-    <div class="table-wrap">
-      <div class="empty-msg" id="empty-msg">Run a batch to see results.</div>
-      <table id="result-table" style="display:none"><thead></thead><tbody></tbody></table>
     </div>
   </div>
 
-</div><!-- /main -->
+  <div id="results">
+    <div class="results-bar">
+      <span id="result-summary">No results yet.</span>
+
+      <div class="chip-row" id="filters" hidden>
+        <button class="chip active" type="button" data-filter="all">All <span data-count="all"></span></button>
+        <button class="chip" type="button" data-filter="pass">✓ Pass <span data-count="pass"></span></button>
+        <button class="chip" type="button" data-filter="fail">✗ Fail <span data-count="fail"></span></button>
+        <button class="chip" type="button" data-filter="error">? Error <span data-count="error"></span></button>
+      </div>
+
+      <span class="spacer"></span>
+      <button class="btn" id="btn-download" type="button" disabled>Download CSV</button>
+    </div>
+
+    <div class="table-wrap" id="table-wrap">
+      <div class="empty-state" id="empty-msg">
+        <span class="glyph" aria-hidden="true">∑</span>
+        <span class="title">No results yet</span>
+        <span class="body">
+          Pick a graph source on the left, choose your metrics, then hit Run.
+          Add a conjecture and failing rows will be flagged as counterexamples.
+        </span>
+      </div>
+      <table id="result-table" hidden><thead></thead><tbody></tbody></table>
+    </div>
+
+    <div id="preview" hidden>
+      <div class="head">
+        <span id="preview-title">Graph</span>
+        <button type="button" id="preview-close" aria-label="Close preview">×</button>
+      </div>
+      <canvas id="preview-canvas" width="520" height="380"></canvas>
+      <div class="foot" id="preview-g6"></div>
+    </div>
+  </div>
+
+</div>
 
 <script type="module">
 import { CATEGORIES, findGenerator } from './js/generators.js';
-import { fromG6 } from './js/io.js';
+import { fromG6, toG6 } from './js/io.js';
 import { analyzeGraph, evalConjecture, sweepParams, sweepCount } from './js/conjecture.js';
+import { toast, initTheme, toggleTheme, navHTML, fmtInt } from './js/ui.js';
+
+initTheme();
+document.getElementById('nav-slot').innerHTML = navHTML('conjecture');
+const $ = id => document.getElementById(id);
 
 // ── metric catalog ────────────────────────────────────────────────────────────
-// Each item: { id, label, fmt(raw) → display string }
-// Conjecture expressions use the raw value stored in stats[id].
-
 const METRIC_CATALOG = [
   { group: 'Basic', open: true, items: [
-    { id: 'n',          label: 'n (vertices)',       fmt: v => v },
+    { id: 'n',          label: 'n (vertices)',        fmt: v => v },
     { id: 'm',          label: 'm (edges)',           fmt: v => v },
     { id: 'density',    label: 'Density',             fmt: v => v.toFixed(4) },
     { id: 'connected',  label: 'Connected',           fmt: v => v ? 'Yes' : 'No' },
@@ -264,42 +253,42 @@ const METRIC_CATALOG = [
     { id: 'spanningTrees', label: 'Spanning trees',     fmt: v => v == null ? 'N/A' : v },
   ]},
   { group: 'Connectivity', open: false, items: [
-    { id: 'diameter',  label: 'Diameter',              fmt: v => v == null ? 'N/A' : v === -1 ? '∞' : v },
-    { id: 'radius',    label: 'Radius',                fmt: v => v == null ? 'N/A' : v },
-    { id: 'totalEcc',  label: 'Total eccentricity',    fmt: v => v == null ? 'N/A' : v },
-    { id: 'avgEcc',    label: 'Avg eccentricity',      fmt: v => v == null ? 'N/A' : v },
-    { id: 'eccConn',   label: 'Eccentric connectivity',fmt: v => v == null ? 'N/A' : v },
-    { id: 'connEcc',   label: 'Connected eccentricity',fmt: v => v == null ? 'N/A' : v },
+    { id: 'diameter',  label: 'Diameter',               fmt: v => v == null ? 'N/A' : v === -1 ? '∞' : v },
+    { id: 'radius',    label: 'Radius',                 fmt: v => v == null ? 'N/A' : v },
+    { id: 'totalEcc',  label: 'Total eccentricity',     fmt: v => v == null ? 'N/A' : v },
+    { id: 'avgEcc',    label: 'Avg eccentricity',       fmt: v => v == null ? 'N/A' : v },
+    { id: 'eccConn',   label: 'Eccentric connectivity', fmt: v => v == null ? 'N/A' : v },
+    { id: 'connEcc',   label: 'Connected eccentricity', fmt: v => v == null ? 'N/A' : v },
   ]},
   { group: 'Degree Indices', open: false, items: [
-    { id: 'm1',        label: 'Zagreb M₁',             fmt: v => v },
-    { id: 'm2',        label: 'Zagreb M₂',             fmt: v => v },
-    { id: 'forgotten', label: 'Forgotten F',           fmt: v => v },
-    { id: 'randic',    label: 'Randić',                fmt: v => v },
-    { id: 'harmonic',  label: 'Harmonic H',            fmt: v => v },
-    { id: 'ga',        label: 'Geometric-Arithmetic',  fmt: v => v },
-    { id: 'sumConn',   label: 'Sum Connectivity',      fmt: v => v },
-    { id: 'azi',       label: 'Augmented Zagreb',      fmt: v => v },
-    { id: 'albertson', label: 'Albertson',             fmt: v => v },
+    { id: 'm1',        label: 'Zagreb M₁',              fmt: v => v },
+    { id: 'm2',        label: 'Zagreb M₂',              fmt: v => v },
+    { id: 'forgotten', label: 'Forgotten F',            fmt: v => v },
+    { id: 'randic',    label: 'Randić',                 fmt: v => v },
+    { id: 'harmonic',  label: 'Harmonic H',             fmt: v => v },
+    { id: 'ga',        label: 'Geometric-Arithmetic',   fmt: v => v },
+    { id: 'sumConn',   label: 'Sum Connectivity',       fmt: v => v },
+    { id: 'azi',       label: 'Augmented Zagreb',       fmt: v => v },
+    { id: 'albertson', label: 'Albertson',              fmt: v => v },
   ]},
   { group: 'Distance Indices', open: false, items: [
-    { id: 'wiener',      label: 'Wiener W',            fmt: v => v == null ? 'N/A' : v },
-    { id: 'hyperWiener', label: 'Hyper-Wiener WW',     fmt: v => v == null ? 'N/A' : v },
-    { id: 'harary',      label: 'Harary H',            fmt: v => v == null ? 'N/A' : v },
-    { id: 'avgDist',     label: 'Avg distance',        fmt: v => v == null ? 'N/A' : v },
-    { id: 'degDist',     label: 'Degree distance DD',  fmt: v => v == null ? 'N/A' : v },
-    { id: 'gutman',      label: 'Gutman index',        fmt: v => v == null ? 'N/A' : v },
-    { id: 'mostar',      label: 'Mostar',              fmt: v => v == null ? 'N/A' : v },
-    { id: 'szeged',      label: 'Szeged Sz',           fmt: v => v == null ? 'N/A' : v },
-    { id: 'piIndex',     label: 'PI index',            fmt: v => v == null ? 'N/A' : v },
+    { id: 'wiener',      label: 'Wiener W',             fmt: v => v == null ? 'N/A' : v },
+    { id: 'hyperWiener', label: 'Hyper-Wiener WW',      fmt: v => v == null ? 'N/A' : v },
+    { id: 'harary',      label: 'Harary H',             fmt: v => v == null ? 'N/A' : v },
+    { id: 'avgDist',     label: 'Avg distance',         fmt: v => v == null ? 'N/A' : v },
+    { id: 'degDist',     label: 'Degree distance DD',   fmt: v => v == null ? 'N/A' : v },
+    { id: 'gutman',      label: 'Gutman index',         fmt: v => v == null ? 'N/A' : v },
+    { id: 'mostar',      label: 'Mostar',               fmt: v => v == null ? 'N/A' : v },
+    { id: 'szeged',      label: 'Szeged Sz',            fmt: v => v == null ? 'N/A' : v },
+    { id: 'piIndex',     label: 'PI index',             fmt: v => v == null ? 'N/A' : v },
   ]},
   { group: 'Spectral (n≤20)', open: false, items: [
     { id: 'spectralRadius', label: 'Spectral radius λ₁', fmt: v => v == null ? 'N/A' : v },
-    { id: 'energy',         label: 'Energy',              fmt: v => v == null ? 'N/A' : v },
-    { id: 'estrada',        label: 'Estrada index',       fmt: v => v == null ? 'N/A' : v },
+    { id: 'energy',         label: 'Energy',             fmt: v => v == null ? 'N/A' : v },
+    { id: 'estrada',        label: 'Estrada index',      fmt: v => v == null ? 'N/A' : v },
     { id: 'fiedler',        label: 'Fiedler value λ₂',   fmt: v => v == null ? 'N/A' : v },
-    { id: 'lel',            label: 'Lap. energy (LEL)',   fmt: v => v == null ? 'N/A' : v },
-    { id: 'slEnergy',       label: 'SL energy',           fmt: v => v == null ? 'N/A' : v },
+    { id: 'lel',            label: 'Lap. energy (LEL)',  fmt: v => v == null ? 'N/A' : v },
+    { id: 'slEnergy',       label: 'SL energy',          fmt: v => v == null ? 'N/A' : v },
   ]},
   { group: 'NP-Hard (n≤25)', open: false, items: [
     { id: 'mis',              label: 'Max independent set', fmt: v => v == null ? 'N/A' : v },
@@ -311,19 +300,25 @@ const METRIC_CATALOG = [
   ]},
 ];
 
-// ── build metrics UI ──────────────────────────────────────────────────────────
+const ALL_METRIC_IDS = METRIC_CATALOG.flatMap(g => g.items.map(i => i.id));
+const METRIC_BY_ID = new Map(METRIC_CATALOG.flatMap(g => g.items.map(i => [i.id, i])));
+const metricFmt = id => METRIC_BY_ID.get(id)?.fmt ?? (v => String(v));
+const metricLabel = id => METRIC_BY_ID.get(id)?.label ?? id;
+
+// ── metrics UI ────────────────────────────────────────────────────────────────
 const defaultOn = new Set(['n','m','density','connected','diameter','bipartite',
                            'isRegular','girth','triangles','wiener','spectralRadius']);
 
-const metricsList = document.getElementById('metrics-list');
+const metricsList = $('metrics-list');
 METRIC_CATALOG.forEach(group => {
   const det = document.createElement('details');
-  det.className = 'metric-group';
-  if (group.open) det.open = true;
+  det.className = 'group';
+  det.open = !!group.open;
 
-  const sumEl = document.createElement('summary');
-  sumEl.innerHTML = `${group.group} <span class="group-ctrl" data-group="${group.group}">all · none</span>`;
-  det.appendChild(sumEl);
+  const sum = document.createElement('summary');
+  sum.innerHTML = `<span>${group.group}</span>
+    <button type="button" class="group-ctrl" data-group="${group.group}">all / none</button>`;
+  det.appendChild(sum);
 
   const list = document.createElement('div');
   list.className = 'metric-list';
@@ -331,7 +326,9 @@ METRIC_CATALOG.forEach(group => {
     const lbl = document.createElement('label');
     lbl.className = 'metric-check';
     const cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.name = 'metric'; cb.value = item.id;
+    cb.type = 'checkbox';
+    cb.name = 'metric';
+    cb.value = item.id;
     cb.checked = defaultOn.has(item.id);
     lbl.appendChild(cb);
     lbl.append(' ' + item.label);
@@ -341,92 +338,143 @@ METRIC_CATALOG.forEach(group => {
   metricsList.appendChild(det);
 });
 
-// group all/none toggles
 metricsList.addEventListener('click', e => {
   const ctrl = e.target.closest('.group-ctrl');
   if (!ctrl) return;
   e.preventDefault(); e.stopPropagation();
-  const groupName = ctrl.dataset.group;
-  const group = METRIC_CATALOG.find(g => g.group === groupName);
+  const group = METRIC_CATALOG.find(g => g.group === ctrl.dataset.group);
   const ids = new Set(group.items.map(i => i.id));
   const boxes = [...metricsList.querySelectorAll('input[name=metric]')].filter(cb => ids.has(cb.value));
   const anyOff = boxes.some(cb => !cb.checked);
   boxes.forEach(cb => { cb.checked = anyOff; });
+  updateMetricCount();
 });
 
-function selectedMetrics() {
-  const checked = [...document.querySelectorAll('input[name=metric]:checked')].map(cb => cb.value);
-  const order = METRIC_CATALOG.flatMap(g => g.items.map(i => i.id));
-  return order.filter(id => checked.includes(id));
+metricsList.addEventListener('change', updateMetricCount);
+
+function checkedMetrics() {
+  const checked = new Set([...document.querySelectorAll('input[name=metric]:checked')].map(cb => cb.value));
+  return ALL_METRIC_IDS.filter(id => checked.has(id));
 }
 
-function metricFmt(id) {
-  for (const g of METRIC_CATALOG) {
-    const item = g.items.find(i => i.id === id);
-    if (item) return item.fmt;
+/** Metric names referenced by the expression, so results always show them. */
+function metricsInExpression(expr) {
+  if (!expr) return [];
+  const words = new Set(expr.match(/[A-Za-z_$][\w$]*/g) ?? []);
+  return ALL_METRIC_IDS.filter(id => words.has(id));
+}
+
+function displayedMetrics() {
+  const chosen = checkedMetrics();
+  const referenced = metricsInExpression($('conjecture').value.trim());
+  const merged = new Set([...chosen, ...referenced]);
+  return ALL_METRIC_IDS.filter(id => merged.has(id));
+}
+
+function updateMetricCount() {
+  $('metric-count').textContent = `${checkedMetrics().length} selected`;
+}
+updateMetricCount();
+
+// ── expression validation ─────────────────────────────────────────────────────
+const exprEl = $('conjecture');
+
+function validateExpression() {
+  const expr = exprEl.value.trim();
+  const errEl = $('expr-error');
+  if (!expr) { errEl.hidden = true; return true; }
+  try {
+    new Function(...ALL_METRIC_IDS, `return !!(${expr});`);
+    errEl.hidden = true;
+    return true;
+  } catch (err) {
+    $('expr-error-msg').textContent = err.message;
+    errEl.hidden = false;
+    return false;
   }
-  return v => String(v);
 }
-function metricLabel(id) {
-  for (const g of METRIC_CATALOG) {
-    const item = g.items.find(i => i.id === id);
-    if (item) return item.label;
-  }
-  return id;
-}
+exprEl.addEventListener('input', validateExpression);
 
-// ── build generator UI ────────────────────────────────────────────────────────
-const genSelect   = document.getElementById('gen-select');
-const genParamDiv = document.getElementById('gen-param-ranges');
-const genCountDiv = document.getElementById('gen-count');
+$('examples').addEventListener('click', e => {
+  const btn = e.target.closest('.example');
+  if (!btn) return;
+  exprEl.value = btn.dataset.expr;
+  validateExpression();
+});
 
+// ── generator sweep UI ────────────────────────────────────────────────────────
+const genSelect = $('gen-select');
+const genParamDiv = $('gen-param-ranges');
 let currentRanges = {};
 
 CATEGORIES.forEach(cat => {
-  const optGrp = document.createElement('optgroup');
-  optGrp.label = cat.label;
+  const grp = document.createElement('optgroup');
+  grp.label = cat.label;
   cat.generators.forEach(g => {
     const opt = document.createElement('option');
-    opt.value = g.id; opt.textContent = g.label;
-    optGrp.appendChild(opt);
+    opt.value = g.id;
+    opt.textContent = g.label;
+    grp.appendChild(opt);
   });
-  genSelect.appendChild(optGrp);
+  genSelect.appendChild(grp);
 });
 
 function rebuildParamRanges() {
   const gen = findGenerator(genSelect.value);
-  if (!gen) { genParamDiv.innerHTML = ''; return; }
   currentRanges = {};
   genParamDiv.innerHTML = '';
+  if (!gen) return;
+
+  if (gen.params.length === 0) {
+    genParamDiv.innerHTML = '<div class="file-info">Fixed graph — no parameters to sweep.</div>';
+    updateGenCount(gen);
+    return;
+  }
+
+  const head = document.createElement('div');
+  head.className = 'range-row range-head';
+  head.innerHTML = '<span></span><span>min</span><span>max</span><span>step</span>';
+  genParamDiv.appendChild(head);
+
   gen.params.forEach(p => {
-    currentRanges[p.id] = { min: p.min, max: Math.min(p.max, p.default * 2 + 4), step: p.step ?? 1 };
+    const step = p.step ?? 1;
+    currentRanges[p.id] = { min: p.min, max: Math.min(p.max, p.default * 2 + 4), step };
     const row = document.createElement('div');
     row.className = 'range-row';
     row.innerHTML = `
-      <div><label>${p.label}</label><span class="range-name" style="font-size:0.73rem;color:#888">${p.label}</span></div>
-      <div><label>min</label><input type="number" data-param="${p.id}" data-field="min" value="${currentRanges[p.id].min}" step="${p.step ?? 1}"></div>
-      <div><label>max</label><input type="number" data-param="${p.id}" data-field="max" value="${currentRanges[p.id].max}" step="${p.step ?? 1}"></div>
-    `;
+      <span class="range-name" title="${p.label}">${p.label}</span>
+      <div><input type="number" data-param="${p.id}" data-field="min"
+                  value="${currentRanges[p.id].min}" step="${step}" aria-label="${p.label} minimum"></div>
+      <div><input type="number" data-param="${p.id}" data-field="max"
+                  value="${currentRanges[p.id].max}" step="${step}" aria-label="${p.label} maximum"></div>
+      <div><input type="number" data-param="${p.id}" data-field="step"
+                  value="${step}" step="${step}" min="0" aria-label="${p.label} step"></div>`;
     genParamDiv.appendChild(row);
   });
-  if (gen.params.length === 0) {
-    genParamDiv.innerHTML = '<div style="font-size:0.73rem;color:#555;padding:0.2rem 0">Fixed graph (no parameters)</div>';
-  }
   updateGenCount(gen);
 }
 
 genParamDiv.addEventListener('input', e => {
   const inp = e.target;
   if (!inp.dataset.param) return;
-  currentRanges[inp.dataset.param][inp.dataset.field] = parseFloat(inp.value);
+  const value = parseFloat(inp.value);
+  if (Number.isNaN(value)) return;
+  currentRanges[inp.dataset.param][inp.dataset.field] = value;
   updateGenCount(findGenerator(genSelect.value));
 });
 
+function plannedCount() {
+  const gen = findGenerator(genSelect.value);
+  if (!gen) return 0;
+  return gen.params.length === 0 ? 1 : sweepCount(gen.params, currentRanges);
+}
+
 function updateGenCount(gen) {
   if (!gen) return;
-  const count = gen.params.length === 0 ? 1 : sweepCount(gen.params, currentRanges);
-  genCountDiv.textContent = `→ ${count.toLocaleString()} graph${count !== 1 ? 's' : ''}`;
-  genCountDiv.style.color = count > 500 ? '#e94560' : '#555';
+  const count = plannedCount();
+  const el = $('gen-count');
+  el.textContent = `→ ${fmtInt(count)} graph${count !== 1 ? 's' : ''}`;
+  el.classList.toggle('heavy', count > 2000);
 }
 
 genSelect.addEventListener('change', rebuildParamRanges);
@@ -437,214 +485,392 @@ let g6Lines = [];
 
 document.querySelectorAll('input[name=src]').forEach(radio => {
   radio.addEventListener('change', () => {
-    const isSrc = radio.value === 'file';
-    document.getElementById('src-file').style.display = isSrc ? '' : 'none';
-    document.getElementById('src-gen').style.display  = isSrc ? 'none' : '';
+    const isFile = document.querySelector('input[name=src]:checked').value === 'file';
+    $('src-file').hidden = !isFile;
+    $('src-gen').hidden = isFile;
   });
 });
 
-document.getElementById('g6-file').addEventListener('change', e => {
+$('g6-file').addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = ev => {
     g6Lines = ev.target.result.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-    document.getElementById('file-info').textContent =
-      `${g6Lines.length.toLocaleString()} graphs loaded from "${file.name}"`;
+    $('file-info').textContent = `${fmtInt(g6Lines.length)} graphs loaded from "${file.name}"`;
+    if (g6Lines.length === 0) toast('That file contained no Graph6 lines.', { kind: 'warn' });
   };
+  reader.onerror = () => toast(`Could not read ${file.name}`, { kind: 'error' });
   reader.readAsText(file);
 });
 
-// ── main run ──────────────────────────────────────────────────────────────────
-const btnRun  = document.getElementById('btn-run');
-const statusEl = document.getElementById('run-status');
+// ── run ───────────────────────────────────────────────────────────────────────
+const btnRun = $('btn-run');
+const statusEl = $('run-status');
 
 let lastResults = [];
+let lastMetrics = [];
+let lastExpr = '';
+let running = false;
+let cancelRequested = false;
+
+function setProgress(done, total) {
+  const pct = total > 0 ? Math.min(100, (done / total) * 100) : 0;
+  $('progress-bar').style.width = `${pct}%`;
+  statusEl.textContent = total > 0
+    ? `${fmtInt(done)} / ${fmtInt(total)} · click Cancel to stop`
+    : `${fmtInt(done)} graphs…`;
+}
 
 btnRun.addEventListener('click', async () => {
+  // A long sweep used to be uninterruptible: no cancel, and progress with no
+  // denominator even though the total was already known.
+  if (running) { cancelRequested = true; statusEl.textContent = 'Cancelling…'; return; }
+
   const src = document.querySelector('input[name=src]:checked').value;
-  const conjectureExpr = document.getElementById('conjecture').value.trim();
-  const metrics = selectedMetrics();
+  const expr = exprEl.value.trim();
+  const metrics = displayedMetrics();
 
-  if (metrics.length === 0) { alert('Select at least one metric.'); return; }
+  if (metrics.length === 0) { toast('Select at least one metric to compute.', { kind: 'warn' }); return; }
+  if (expr && !validateExpression()) { toast('That expression has a syntax error.', { kind: 'error' }); return; }
+  if (src === 'file' && g6Lines.length === 0) { toast('Load a Graph6 file first.', { kind: 'warn' }); return; }
 
-  btnRun.disabled = true;
-  document.getElementById('result-summary').textContent = 'Running…';
-  document.getElementById('conj-summary').textContent = '';
-  document.getElementById('btn-download').disabled = true;
+  running = true;
+  cancelRequested = false;
+  btnRun.textContent = 'Cancel';
+  btnRun.classList.remove('btn-primary');
+  $('progress').hidden = false;
+  $('result-summary').textContent = 'Running…';
+  $('btn-download').disabled = true;
+  $('filters').hidden = true;
 
   const results = [];
   const CHUNK = 50;
-
-  async function processGraph(n, edges, g6Str) {
-    const stats = analyzeGraph(n, edges);
-    const conj  = evalConjecture(conjectureExpr, stats);
-    results.push({ g6: g6Str, stats, conj });
-  }
-
+  const total = src === 'file' ? g6Lines.length : plannedCount();
   const t0 = performance.now();
+  let skipped = 0;
 
-  if (src === 'file') {
-    if (g6Lines.length === 0) {
-      alert('No G6 graphs loaded. Please pick a file first.'); btnRun.disabled = false; return;
-    }
-    for (let i = 0; i < g6Lines.length; i++) {
-      try {
-        const { n, edges } = fromG6(g6Lines[i]);
-        await processGraph(n, edges, g6Lines[i]);
-      } catch { /* skip malformed lines */ }
-      if ((i+1) % CHUNK === 0) {
-        statusEl.textContent = `${i+1} / ${g6Lines.length}`;
-        await new Promise(r => setTimeout(r, 0));
+  const yieldToUI = () => new Promise(r => setTimeout(r, 0));
+
+  try {
+    if (src === 'file') {
+      for (let i = 0; i < g6Lines.length; i++) {
+        if (cancelRequested) break;
+        try {
+          const { n, edges } = fromG6(g6Lines[i]);
+          const stats = analyzeGraph(n, edges);
+          results.push({ g6: g6Lines[i], n, edges, stats, conj: evalConjecture(expr, stats) });
+        } catch { skipped++; }
+        if ((i + 1) % CHUNK === 0) { setProgress(i + 1, total); await yieldToUI(); }
+      }
+    } else {
+      const gen = findGenerator(genSelect.value);
+      let i = 0;
+      const iter = gen.params.length === 0 ? [{}] : sweepParams(gen.params, currentRanges);
+      for (const params of iter) {
+        if (cancelRequested) break;
+        try {
+          const { n, edges } = gen.build(params);
+          const g6 = toG6({ n, edges }).trim();
+          const stats = analyzeGraph(n, edges);
+          results.push({ g6, n, edges, stats, conj: evalConjecture(expr, stats) });
+        } catch { skipped++; }
+        i++;
+        if (i % CHUNK === 0) { setProgress(i, total); await yieldToUI(); }
       }
     }
-  } else {
-    const gen = findGenerator(genSelect.value);
-    if (!gen) { btnRun.disabled = false; return; }
-    let i = 0;
-    for (const params of sweepParams(gen.params, currentRanges)) {
-      try {
-        const { n, edges } = gen.build(params);
-        // Express as g6 so each row is identifiable
-        const { toG6 } = await import('./js/io.js');
-        const g6Str = toG6({ n, edges }).trim();
-        await processGraph(n, edges, g6Str);
-      } catch { /* skip invalid param combos */ }
-      i++;
-      if (i % CHUNK === 0) {
-        statusEl.textContent = `${i} graphs…`;
-        await new Promise(r => setTimeout(r, 0));
-      }
-    }
+  } catch (err) {
+    toast(`Run failed: ${err.message}`, { kind: 'error' });
   }
 
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   lastResults = results;
-  renderTable(results, metrics, conjectureExpr);
-  document.getElementById('result-summary').textContent =
-    `${results.length.toLocaleString()} graphs · ${elapsed}s`;
+  lastMetrics = metrics;
+  lastExpr = expr;
 
-  if (conjectureExpr) {
-    const pass  = results.filter(r => r.conj === true).length;
-    const fail  = results.filter(r => r.conj === false).length;
-    const err   = results.filter(r => r.conj === 'error').length;
-    document.getElementById('conj-summary').textContent =
-      `✓ ${pass}  ✗ ${fail}${err ? `  ? ${err}` : ''}`;
+  activeFilter = 'all';
+  sortState = { key: null, dir: 1 };
+  renderTable();
+
+  const cancelledNote = cancelRequested ? ' · cancelled' : '';
+  const skippedNote = skipped > 0 ? ` · ${fmtInt(skipped)} skipped` : '';
+  $('result-summary').textContent = `${fmtInt(results.length)} graphs · ${elapsed}s${cancelledNote}${skippedNote}`;
+
+  if (expr && results.length) {
+    updateFilterCounts();
+    $('filters').hidden = false;
+    const fails = results.filter(r => r.conj === false).length;
+    // The whole job is finding counterexamples — surface them, don't bury them.
+    if (fails > 0) {
+      setFilter('fail');
+      toast(`${fmtInt(fails)} counterexample${fails === 1 ? '' : 's'} found — showing them now.`,
+            { kind: 'warn', timeout: 6000 });
+    } else {
+      toast(`No counterexamples across ${fmtInt(results.length)} graphs.`, { kind: 'ok' });
+    }
   }
 
+  running = false;
+  cancelRequested = false;
+  btnRun.textContent = 'Run';
+  btnRun.classList.add('btn-primary');
+  $('progress').hidden = true;
   statusEl.textContent = '';
-  btnRun.disabled = false;
-  document.getElementById('btn-download').disabled = false;
+  $('btn-download').disabled = results.length === 0;
 });
 
-// ── render table ──────────────────────────────────────────────────────────────
+// ── filtering & sorting ───────────────────────────────────────────────────────
 const MAX_ROWS = 1000;
+let activeFilter = 'all';
+let sortState = { key: null, dir: 1 };
 
-function renderTable(results, metrics, conjectureExpr) {
-  const table   = document.getElementById('result-table');
-  const emptyEl = document.getElementById('empty-msg');
-  const thead   = table.querySelector('thead');
-  const tbody   = table.querySelector('tbody');
+function filteredResults() {
+  if (!lastExpr || activeFilter === 'all') return lastResults;
+  if (activeFilter === 'pass')  return lastResults.filter(r => r.conj === true);
+  if (activeFilter === 'fail')  return lastResults.filter(r => r.conj === false);
+  if (activeFilter === 'error') return lastResults.filter(r => r.conj === 'error');
+  return lastResults;
+}
 
+function sortedResults(rows) {
+  if (!sortState.key) return rows;
+  const key = sortState.key, dir = sortState.dir;
+  return [...rows].sort((a, b) => {
+    const av = key === 'g6' ? a.g6 : a.stats[key];
+    const bv = key === 'g6' ? b.g6 : b.stats[key];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+    return String(av).localeCompare(String(bv)) * dir;
+  });
+}
+
+function updateFilterCounts() {
+  const counts = {
+    all: lastResults.length,
+    pass: lastResults.filter(r => r.conj === true).length,
+    fail: lastResults.filter(r => r.conj === false).length,
+    error: lastResults.filter(r => r.conj === 'error').length,
+  };
+  Object.entries(counts).forEach(([k, v]) => {
+    const el = document.querySelector(`[data-count="${k}"]`);
+    if (el) el.textContent = v ? `(${fmtInt(v)})` : '(0)';
+    const chip = document.querySelector(`[data-filter="${k}"]`);
+    if (chip && k !== 'all') chip.disabled = v === 0;
+  });
+}
+
+function setFilter(name) {
+  activeFilter = name;
+  document.querySelectorAll('#filters .chip').forEach(chip => {
+    const on = chip.dataset.filter === name;
+    chip.classList.toggle('active', on);
+    chip.classList.toggle('pass', name === 'pass');
+    chip.classList.toggle('fail', name === 'fail');
+  });
+  renderTable();
+}
+
+$('filters').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (chip && !chip.disabled) setFilter(chip.dataset.filter);
+});
+
+function renderTable() {
+  const table = $('result-table');
+  const emptyEl = $('empty-msg');
+  const thead = table.querySelector('thead');
+  const tbody = table.querySelector('tbody');
   thead.innerHTML = '';
   tbody.innerHTML = '';
 
-  if (results.length === 0) {
-    table.style.display = 'none';
-    emptyEl.textContent = 'No graphs processed.';
-    emptyEl.style.display = '';
+  const rows = sortedResults(filteredResults());
+
+  if (lastResults.length === 0) {
+    table.hidden = true;
+    emptyEl.hidden = false;
+    emptyEl.querySelector('.title').textContent = 'No graphs processed';
+    emptyEl.querySelector('.body').textContent =
+      'Nothing came back from that run — check your source file or sweep ranges.';
     return;
   }
 
-  emptyEl.style.display = 'none';
-  table.style.display   = '';
+  if (rows.length === 0) {
+    table.hidden = true;
+    emptyEl.hidden = false;
+    emptyEl.querySelector('.title').textContent = 'Nothing matches this filter';
+    emptyEl.querySelector('.body').textContent = 'Try the All chip to see every result.';
+    return;
+  }
 
-  // Header
-  const trh = document.createElement('tr');
-  if (conjectureExpr) { const th = document.createElement('th'); th.textContent = 'Conj.'; trh.appendChild(th); }
-  const thG6 = document.createElement('th'); thG6.textContent = 'G6'; trh.appendChild(thG6);
-  metrics.forEach(id => {
-    const th = document.createElement('th'); th.textContent = metricLabel(id); trh.appendChild(th);
-  });
-  thead.appendChild(trh);
+  emptyEl.hidden = true;
+  table.hidden = false;
 
-  // Rows
-  const shown = results.slice(0, MAX_ROWS);
+  const headRow = document.createElement('tr');
+  if (lastExpr) {
+    const th = document.createElement('th');
+    th.textContent = 'Conj.';
+    headRow.appendChild(th);
+  }
+  const addSortable = (key, label) => {
+    const th = document.createElement('th');
+    th.textContent = label;
+    th.className = 'sortable';
+    if (sortState.key === key) th.classList.add(sortState.dir === 1 ? 'asc' : 'desc');
+    th.addEventListener('click', () => {
+      sortState = sortState.key === key
+        ? { key, dir: -sortState.dir }
+        : { key, dir: 1 };
+      renderTable();
+    });
+    headRow.appendChild(th);
+  };
+  addSortable('g6', 'G6');
+  lastMetrics.forEach(id => addSortable(id, metricLabel(id)));
+  thead.appendChild(headRow);
+
+  const shown = rows.slice(0, MAX_ROWS);
   shown.forEach(r => {
     const tr = document.createElement('tr');
-    if      (r.conj === true)    tr.className = 'row-pass';
-    else if (r.conj === false)   tr.className = 'row-fail';
+    if (r.conj === true) tr.className = 'row-pass';
+    else if (r.conj === false) tr.className = 'row-fail';
     else if (r.conj === 'error') tr.className = 'row-err';
 
-    if (conjectureExpr) {
+    if (lastExpr) {
       const td = document.createElement('td');
-      if      (r.conj === true)    { td.textContent = '✓'; td.className = 'val-true'; }
-      else if (r.conj === false)   { td.textContent = '✗'; td.className = 'val-false'; }
+      if (r.conj === true) { td.textContent = '✓'; td.className = 'val-true'; }
+      else if (r.conj === false) { td.textContent = '✗'; td.className = 'val-false'; }
       else if (r.conj === 'error') { td.textContent = '?'; td.className = 'val-na'; }
-      else                          { td.textContent = ''; }
       tr.appendChild(td);
     }
 
     const tdG6 = document.createElement('td');
-    tdG6.textContent = r.g6; tdG6.className = 'g6'; tdG6.title = r.g6;
+    tdG6.textContent = r.g6;
+    tdG6.className = 'g6';
+    tdG6.title = r.g6;
     tr.appendChild(tdG6);
 
-    metrics.forEach(id => {
+    lastMetrics.forEach(id => {
       const td = document.createElement('td');
       const raw = r.stats[id];
-      const fmt = metricFmt(id);
-      td.textContent = raw == null ? 'N/A' : fmt(raw);
+      td.textContent = raw == null ? 'N/A' : metricFmt(id)(raw);
+      if (raw == null) td.className = 'val-na';
       tr.appendChild(td);
+    });
+
+    tr.addEventListener('click', () => {
+      document.querySelectorAll('#result-table tr.selected').forEach(el => el.classList.remove('selected'));
+      tr.classList.add('selected');
+      showPreview(r);
     });
 
     tbody.appendChild(tr);
   });
 
-  if (results.length > MAX_ROWS) {
+  if (rows.length > MAX_ROWS) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = metrics.length + (conjectureExpr ? 2 : 1);
-    td.style.cssText = 'text-align:center;color:#555;font-style:italic;padding:0.5rem';
-    td.textContent = `… ${(results.length - MAX_ROWS).toLocaleString()} more rows in CSV download`;
-    tr.appendChild(td); tbody.appendChild(tr);
+    td.colSpan = lastMetrics.length + (lastExpr ? 2 : 1);
+    td.style.cssText = 'text-align:center;color:var(--text-3);font-style:italic;padding:0.6rem';
+    td.textContent = `… ${fmtInt(rows.length - MAX_ROWS)} more rows — sort or filter to narrow, or download the CSV`;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
   }
 }
 
-// ── CSV download ──────────────────────────────────────────────────────────────
-document.getElementById('btn-download').addEventListener('click', () => {
+// ── graph preview ─────────────────────────────────────────────────────────────
+const previewCanvas = $('preview-canvas');
+const pctx = previewCanvas.getContext('2d');
+
+function showPreview(r) {
+  $('preview').hidden = false;
+  $('preview-title').textContent = `n = ${r.n} · m = ${r.edges.length}`;
+  $('preview-g6').textContent = r.g6;
+
+  const s = getComputedStyle(document.documentElement);
+  const vertexColor = s.getPropertyValue('--vertex').trim();
+  const edgeColor = s.getPropertyValue('--edge').trim();
+  const bg = s.getPropertyValue('--bg').trim();
+
+  const W = previewCanvas.width, H = previewCanvas.height;
+  pctx.fillStyle = bg;
+  pctx.fillRect(0, 0, W, H);
+
+  const n = r.n;
+  if (n === 0) return;
+  const cx = W / 2, cy = H / 2, rad = Math.min(W, H) * 0.38;
+  const pos = Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i / n) - Math.PI / 2;
+    return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+  });
+
+  pctx.strokeStyle = edgeColor;
+  pctx.lineWidth = 2;
+  r.edges.forEach(([u, v]) => {
+    if (pos[u] && pos[v]) {
+      pctx.beginPath();
+      pctx.moveTo(pos[u][0], pos[u][1]);
+      pctx.lineTo(pos[v][0], pos[v][1]);
+      pctx.stroke();
+    }
+  });
+
+  const dotR = Math.max(4, Math.min(11, 130 / n));
+  pctx.fillStyle = vertexColor;
+  pos.forEach(([x, y]) => {
+    pctx.beginPath();
+    pctx.arc(x, y, dotR, 0, Math.PI * 2);
+    pctx.fill();
+  });
+}
+
+$('preview-close').addEventListener('click', () => {
+  $('preview').hidden = true;
+  document.querySelectorAll('#result-table tr.selected').forEach(el => el.classList.remove('selected'));
+});
+
+// ── CSV ───────────────────────────────────────────────────────────────────────
+$('btn-download').addEventListener('click', () => {
   if (!lastResults.length) return;
-  const metrics = selectedMetrics();
-  const conjectureExpr = document.getElementById('conjecture').value.trim();
-
-  const header = [
-    ...(conjectureExpr ? ['conjecture'] : []),
-    'g6',
-    ...metrics.map(metricLabel),
-  ];
-
-  const rows = lastResults.map(r => [
-    ...(conjectureExpr ? [r.conj === null ? '' : r.conj] : []),
+  // Export honours the active filter, so "download my counterexamples" works.
+  const rows = sortedResults(filteredResults());
+  const header = [...(lastExpr ? ['conjecture'] : []), 'g6', ...lastMetrics.map(metricLabel)];
+  const body = rows.map(r => [
+    ...(lastExpr ? [r.conj === null ? '' : r.conj] : []),
     r.g6,
-    ...metrics.map(id => {
+    ...lastMetrics.map(id => {
       const raw = r.stats[id];
       return raw == null ? '' : metricFmt(id)(raw);
     }),
   ]);
 
-  const csv = [header, ...rows].map(row =>
+  const csv = [header, ...body].map(row =>
     row.map(cell => {
       const s = String(cell);
       return s.includes(',') || s.includes('"') || s.includes('\n')
-        ? `"${s.replace(/"/g, '""')}"`
-        : s;
+        ? `"${s.replace(/"/g, '""')}"` : s;
     }).join(',')
   ).join('\n');
 
   const blob = new Blob([csv], { type: 'text/csv' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a'); a.href = url; a.download = 'conjecture_results.csv';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = activeFilter === 'fail' ? 'counterexamples.csv' : 'conjecture_results.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  toast(`Exported ${fmtInt(rows.length)} rows`, { kind: 'ok', timeout: 2000 });
+});
+
+// ── chrome ────────────────────────────────────────────────────────────────────
+$('theme-toggle').addEventListener('click', toggleTheme);
+$('drawer-toggle').addEventListener('click', () => $('controls').classList.toggle('collapsed'));
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('preview').hidden) $('preview').hidden = true;
 });
 </script>
 </body>

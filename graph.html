@@ -3,386 +3,184 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Graph Editor</title>
+  <title>Graph Editor — WASMTea</title>
+  <meta name="description" content="Draw graphs by hand or from 30+ generators, compute 50+ invariants, and paint results like cliques, colourings and Hamiltonian cycles back onto the drawing." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍵</text></svg>" />
+  <link rel="stylesheet" href="css/app.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    #canvas-wrap canvas { position: absolute; top: 0; left: 0; cursor: crosshair; touch-action: none; }
+    #graph-container { flex: 1; position: relative; overflow: hidden; min-width: 0; background: var(--bg); }
+    #graph-container > * { position: absolute !important; top: 0 !important; left: 0 !important; }
 
-    body {
-      background: #1a1a2e;
-      color: #eee;
-      font-family: system-ui, sans-serif;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      overflow: hidden;
-    }
-
-    header {
-      display: flex;
-      align-items: center;
-      gap: 0.8rem;
-      padding: 0.6rem 1.2rem;
-      background: #16213e;
-      border-bottom: 1px solid #0f3460;
-      flex-shrink: 0;
-      flex-wrap: wrap;
-    }
-
-    header h1 { font-size: 1rem; font-weight: 600; color: #e94560; }
-
-    .toolbar { display: flex; gap: 0.4rem; }
-
-    .tool-btn {
-      padding: 0.3rem 0.8rem;
-      border-radius: 4px;
-      border: 1px solid #0f3460;
-      background: #0f3460;
-      color: #ccc;
-      cursor: pointer;
-      font-size: 0.8rem;
-      transition: background 0.15s, color 0.15s;
-    }
-    .tool-btn:hover  { background: #1a4a8a; color: #fff; }
-    .tool-btn.active { background: #e94560; border-color: #e94560; color: #fff; }
-    .tool-btn.on     { background: #4a9eff; border-color: #4a9eff; color: #fff; }
-
-    .mode-badge {
-      padding: 0.2rem 0.55rem;
-      border-radius: 3px;
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      background: #0f3460;
-      color: #4a9eff;
-      border: 1px solid #1a4a8a;
-      white-space: nowrap;
-    }
-    .mode-badge.large { background: #1a2e1a; color: #4caf50; border-color: #2a4a2a; }
-
-    #hint  { margin-left: auto; font-size: 0.75rem; color: #555; }
-    #stats { font-size: 0.75rem; color: #555; white-space: nowrap; }
-
-    /* ── I/O group ─────────────────────────────────────────────────────────── */
-    .io-group { position: relative; display: flex; gap: 0.3rem; }
-
-    .io-menu {
-      display: none;
-      position: absolute;
-      top: calc(100% + 4px);
-      left: 0;
-      background: #16213e;
-      border: 1px solid #0f3460;
-      border-radius: 4px;
-      z-index: 100;
-      min-width: 160px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-    }
-    .io-menu.open { display: block; }
-
-    .io-opt {
-      padding: 0.4rem 0.75rem;
-      font-size: 0.78rem;
-      color: #bbb;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .io-opt:hover { background: #1a4a8a; color: #fff; }
-
-    /* ── main area ─────────────────────────────────────────────────────────── */
-    .main {
-      display: flex;
-      flex: 1;
-      overflow: hidden;
-    }
-
-    /* ── canvas renderer ───────────────────────────────────────────────────── */
-    #canvas-wrap {
-      flex: 1;
-      position: relative;
-      overflow: hidden;
-      min-width: 0;
-    }
-
-    canvas {
-      position: absolute;
-      top: 0; left: 0;
-      cursor: crosshair;
-    }
-
-    /* ── vivagraph renderer ────────────────────────────────────────────────── */
-    #graph-container {
-      flex: 1;
-      position: relative;
-      overflow: hidden;
-      min-width: 0;
-      background: #1a1a2e;
-    }
-
-    #graph-container > * {
-      position: absolute !important;
-      top: 0 !important; left: 0 !important;
-    }
-
-    /* ── sidebar ───────────────────────────────────────────────────────────── */
-    #sidebar {
-      width: 260px;
-      flex-shrink: 0;
-      background: #16213e;
-      border-left: 1px solid #0f3460;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .sidebar-tabs {
-      display: flex;
-      flex-shrink: 0;
-      border-bottom: 1px solid #0f3460;
-    }
-
-    .tab-btn {
-      flex: 1;
-      padding: 0.55rem 0;
-      background: none;
-      border: none;
-      color: #555;
-      font-size: 0.78rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      cursor: pointer;
-      transition: color 0.15s;
-      border-bottom: 2px solid transparent;
-      margin-bottom: -1px;
-    }
-    .tab-btn:hover  { color: #aaa; }
-    .tab-btn.active { color: #4a9eff; border-bottom-color: #4a9eff; }
-
-    .tab-panel { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
-    .tab-panel[hidden] { display: none; }
-
-    /* generate tab */
-    #tab-generate { padding: 0; overflow: hidden; }
-
-    #gen-categories {
-      flex: 1;
-      overflow-y: auto;
-      padding: 0.6rem 0.9rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.1rem;
-    }
-    #gen-categories details { margin-bottom: 0.3rem; }
-
-    .gen-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.35rem;
-      padding-top: 0.35rem;
-    }
-
+    #gen-categories { flex: 1; overflow-y: auto; padding: 0.6rem 0.9rem; }
+    .gen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; padding-top: 0.35rem; }
     .gen-item {
-      padding: 0.4rem 0.4rem;
-      border-radius: 4px;
-      border: 1px solid #0f3460;
-      background: #0f3460;
-      color: #aaa;
-      font-size: 0.72rem;
-      cursor: pointer;
-      text-align: center;
+      padding: 0.42rem 0.4rem; border-radius: var(--r-sm);
+      border: 1px solid var(--line); background: var(--raised);
+      color: var(--text-2); font-size: 0.72rem; font-family: inherit;
+      cursor: pointer; text-align: center; line-height: 1.2;
       transition: background 0.12s, color 0.12s;
-      user-select: none;
-      line-height: 1.2;
     }
-    .gen-item:hover  { background: #1a4a8a; color: #fff; }
-    .gen-item.active { background: #4a9eff; border-color: #4a9eff; color: #fff; }
+    .gen-item:hover { background: var(--primary-dim); color: var(--text); }
+    .gen-item.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
 
-    .gen-bottom {
-      flex-shrink: 0;
-      padding: 0.5rem 0.9rem 0.7rem;
-      border-top: 1px solid #0f3460;
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
+    .panel-bottom {
+      flex-shrink: 0; padding: 0.6rem 0.9rem 0.75rem;
+      border-top: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 0.4rem;
     }
+    .gen-note { font-size: 0.72rem; color: var(--text-3); min-height: 1rem; line-height: 1.4; }
 
-    .param-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .param-row label { font-size: 0.78rem; color: #888; flex-shrink: 0; min-width: 4rem; }
-    .param-row input {
-      flex: 1;
-      padding: 0.28rem 0.4rem;
-      background: #0f3460;
-      border: 1px solid #1a4a8a;
-      border-radius: 4px;
-      color: #eee;
-      font-size: 0.8rem;
-      text-align: center;
-    }
-    .gen-note { font-size: 0.7rem; color: #555; min-height: 0.9rem; }
-
-    #btn-gen {
-      width: 100%;
-      padding: 0.45rem;
-      margin-top: 0.4rem;
-      background: #e94560;
-      border: none;
-      border-radius: 4px;
-      color: #fff;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    #btn-gen:hover { background: #c73652; }
-
-    /* analyze tab */
     .analyze-head {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding: 0.5rem 0.9rem;
-      border-bottom: 1px solid #0f3460;
-      flex-shrink: 0;
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--line); flex-shrink: 0;
     }
+    #analysis-scroll { flex: 1; overflow-y: auto; padding: 0.6rem 0.9rem; }
 
-    #btn-analyze {
-      padding: 0.25rem 0.7rem;
-      background: #e94560;
-      border: none;
-      border-radius: 4px;
-      color: #fff;
-      font-size: 0.75rem;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    #btn-analyze:hover    { background: #c73652; }
-    #btn-analyze:disabled { background: #555; cursor: default; }
+    .phys-scroll { flex: 1; overflow-y: auto; padding: 0.7rem 0.9rem; }
+    .phys-row { display: grid; grid-template-columns: 5.5rem 1fr 3rem; gap: 0.5rem; align-items: center; margin-bottom: 0.55rem; }
+    .phys-row label { font-size: 0.75rem; color: var(--text-3); }
+    .phys-row .v { font-size: 0.72rem; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
 
-    #analysis-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 0.6rem 0.9rem;
+    .zoom-controls {
+      position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 6;
+      display: flex; gap: 0.25rem; padding: 0.25rem;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow);
     }
-
-    .section { margin-bottom: 1rem; }
-
-    .row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      padding: 0.18rem 0;
-      font-size: 0.78rem;
-    }
-    .row .lbl { color: #888; }
-    .row .val { color: #eee; font-variant-numeric: tabular-nums; }
-    .val.yes  { color: #4caf50; }
-    .val.no   { color: #e94560; }
-    .val.na   { color: #666; font-style: italic; }
-
-    .degree-seq {
-      font-size: 0.72rem;
-      color: #aaa;
-      word-break: break-all;
-      line-height: 1.6;
-      margin-top: 0.15rem;
-    }
-
-    #empty-msg {
-      font-size: 0.78rem;
-      color: #555;
-      text-align: center;
-      margin-top: 2rem;
-    }
-
-    details { margin-bottom: 0.6rem; }
-    details > summary {
-      font-size: 0.65rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #4a9eff;
-      padding: 0.3rem 0;
-      border-bottom: 1px solid #0f3460;
-      cursor: pointer;
-      list-style: none;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      user-select: none;
-    }
-    details > summary::after {
-      content: '▶';
-      font-size: 0.55rem;
-      color: #4a9eff;
-      transition: transform 0.15s;
-    }
-    details[open] > summary::after { transform: rotate(90deg); }
-    details > summary::-webkit-details-marker { display: none; }
-    .section-body { padding-top: 0.2rem; }
+    #zoom-level { font-size: 0.72rem; color: var(--text-3); align-self: center; padding: 0 0.4rem; min-width: 3rem; text-align: center; font-variant-numeric: tabular-nums; }
   </style>
 </head>
-<body>
-  <header>
-    <h1>Graph Editor</h1>
-    <div class="toolbar">
-      <button class="tool-btn active" id="btn-vertex" title="Click canvas to add vertex">Vertex</button>
-      <button class="tool-btn" id="btn-edge"   title="Drag from vertex to vertex">Edge</button>
-      <button class="tool-btn" id="btn-move"   title="Drag a vertex to move it">Move</button>
-      <button class="tool-btn" id="btn-delete" title="Click vertex or edge to delete">Delete</button>
+<body class="app-shell">
+
+  <header class="app-header">
+    <h1>WASM<span class="mark">Tea</span></h1>
+    <div id="nav-slot"></div>
+    <div class="header-sep"></div>
+
+    <div class="app-nav" role="group" aria-label="Drawing tools">
+      <button class="btn active" id="tool-vertex" data-tool="vertex" title="Add vertices (V)">Vertex<span class="kbd">V</span></button>
+      <button class="btn" id="tool-edge"   data-tool="edge"   title="Connect vertices (E)">Edge<span class="kbd">E</span></button>
+      <button class="btn" id="tool-move"   data-tool="move"   title="Reposition vertices (M)">Move<span class="kbd">M</span></button>
+      <button class="btn" id="tool-delete" data-tool="delete" title="Delete vertices or edges (D)">Delete<span class="kbd">D</span></button>
     </div>
-    <button class="tool-btn on" id="btn-sim" style="display:none">Pause</button>
-    <span class="mode-badge" id="mode-badge">Canvas</span>
-    <span id="stats">0 vertices · 0 edges</span>
-    <div class="io-group">
-      <button class="tool-btn" id="btn-save">Save ▾</button>
-      <div class="io-menu" id="save-menu">
-        <div class="io-opt" data-fmt="json">JSON (.json)</div>
-        <div class="io-opt" data-fmt="graphml">GraphML (.graphml)</div>
-        <div class="io-opt" data-fmt="gml">GML (.gml)</div>
-        <div class="io-opt" data-fmt="dot">DOT (.dot)</div>
-        <div class="io-opt" data-fmt="csv">CSV edge list (.csv)</div>
-        <div class="io-opt" data-fmt="g6">Graph6 (.g6)</div>
+
+    <div class="header-sep"></div>
+
+    <div class="app-nav" role="group" aria-label="History">
+      <button class="btn btn-icon" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+      <button class="btn btn-icon" id="btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
+      <button class="btn btn-icon" id="btn-clear" title="Clear the graph" aria-label="Clear graph">✕</button>
+    </div>
+
+    <div class="menu-wrap">
+      <button class="btn" id="btn-save" type="button">Save ▾</button>
+      <div class="menu" id="save-menu">
+        <button class="menu-item" type="button" data-fmt="json">JSON (.json)</button>
+        <button class="menu-item" type="button" data-fmt="graphml">GraphML (.graphml)</button>
+        <button class="menu-item" type="button" data-fmt="gml">GML (.gml)</button>
+        <button class="menu-item" type="button" data-fmt="dot">DOT (.dot)</button>
+        <button class="menu-item" type="button" data-fmt="csv">CSV edge list (.csv)</button>
+        <button class="menu-item" type="button" data-fmt="g6">Graph6 (.g6)</button>
       </div>
-      <button class="tool-btn" id="btn-load">Load</button>
-      <input type="file" id="file-input" accept=".json,.graphml,.gml,.dot,.gv,.csv,.g6,.graph6" style="display:none">
+      <button class="btn" id="btn-load" type="button">Load</button>
+      <input type="file" id="file-input" class="sr-only"
+             accept=".json,.graphml,.gml,.dot,.gv,.csv,.g6,.graph6" />
     </div>
-    <a href="conjecture.html" class="tool-btn" style="text-decoration:none">Conjecture</a>
-    <span id="hint">Click on the canvas to add a vertex</span>
+
+    <button class="badge" id="mode-badge" type="button"
+            title="Switch between the canvas and force-directed renderer">Canvas</button>
+    <span class="meta" id="stats">0 vertices · 0 edges</span>
+
+    <span class="spacer"></span>
+    <span class="hint" id="hint">Click the canvas to add a vertex</span>
+    <button class="btn btn-icon" id="theme-toggle" type="button" title="Toggle colour theme" aria-label="Toggle colour theme">◐</button>
+    <button class="btn btn-icon drawer-toggle" id="drawer-toggle" type="button" aria-label="Toggle panel" style="display:none">☰</button>
   </header>
 
   <div class="main">
-    <div id="canvas-wrap">
+    <div class="stage" id="canvas-wrap">
       <canvas id="canvas"></canvas>
+
+      <div class="stage-empty" id="stage-empty">
+        <div class="inner">
+          <span class="glyph" aria-hidden="true">◌</span>
+          <span class="title">Start drawing</span>
+          <span class="body">
+            Click anywhere on this canvas to drop a vertex, or pick a preset from the
+            <strong>Generate</strong> panel. Scroll to zoom, middle-drag to pan.
+          </span>
+        </div>
+      </div>
+
+      <div class="legend" id="legend" hidden>
+        <div class="head">
+          <span id="legend-title">Highlight</span>
+          <button type="button" id="legend-close" aria-label="Clear highlight">×</button>
+        </div>
+        <div id="legend-items"></div>
+      </div>
+
+      <div class="zoom-controls">
+        <button class="btn btn-icon" id="btn-zoom-out" type="button" aria-label="Zoom out">−</button>
+        <span id="zoom-level">100%</span>
+        <button class="btn btn-icon" id="btn-zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button class="btn btn-icon" id="btn-fit" type="button" title="Fit graph to view (F)" aria-label="Fit to view">⤢</button>
+      </div>
     </div>
 
-    <div id="graph-container" style="display:none"></div>
+    <div class="stage" id="graph-container" style="display:none"></div>
 
-    <aside id="sidebar">
-      <div class="sidebar-tabs">
-        <button class="tab-btn active" data-tab="generate">Generate</button>
-        <button class="tab-btn"        data-tab="analyze">Analyze</button>
+    <aside class="sidebar" id="sidebar">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="generate" role="tab" aria-selected="true">Generate</button>
+        <button class="tab-btn" data-tab="analyze" role="tab" aria-selected="false">Analyze</button>
+        <button class="tab-btn" data-tab="physics" role="tab" aria-selected="false" id="tab-btn-physics">Physics</button>
       </div>
 
-      <div id="tab-generate" class="tab-panel">
+      <div id="tab-generate" class="tab-panel" role="tabpanel">
         <div id="gen-categories"></div>
-        <div class="gen-bottom">
+        <div class="panel-bottom">
           <div id="gen-params"></div>
           <div class="gen-note" id="gen-note"></div>
-          <button id="btn-gen">Generate</button>
+          <button class="btn btn-primary btn-block" id="btn-gen" type="button">Generate</button>
         </div>
       </div>
 
-      <div id="tab-analyze" class="tab-panel" hidden>
+      <div id="tab-analyze" class="tab-panel" role="tabpanel" hidden>
         <div class="analyze-head">
-          <button id="btn-analyze">Analyze</button>
+          <span class="meta" id="analyze-caption">Measure the current graph</span>
+          <span class="spacer"></span>
+          <button class="btn btn-primary" id="btn-analyze" type="button">Analyze</button>
         </div>
         <div id="analysis-scroll">
-          <p id="empty-msg">Build a graph, then click Analyze.</p>
+          <div class="stale-banner" id="stale-banner" hidden>
+            <span>Graph changed — results are out of date.</span>
+            <button type="button" id="btn-restale">Re-analyze</button>
+          </div>
+          <div id="analysis-body">
+            <div class="empty-state">
+              <span class="glyph" aria-hidden="true">∑</span>
+              <span class="title">No measurements yet</span>
+              <span class="body">Build or generate a graph, then run Analyze to compute over 50 invariants.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-physics" class="tab-panel" role="tabpanel" hidden>
+        <div class="phys-scroll">
+          <div class="gen-note" id="phys-note" style="margin-bottom:0.8rem"></div>
+          <div class="sec-title">Spring</div>
+          <div class="phys-row"><label for="ph-sl">Length</label><input type="range" id="ph-sl" min="10" max="200" value="80"><span class="v" id="ph-sl-v">80</span></div>
+          <div class="phys-row"><label for="ph-sc">Stiffness</label><input type="range" id="ph-sc" min="1" max="50" value="8"><span class="v" id="ph-sc-v">0.0008</span></div>
+          <div class="sec-title" style="margin-top:1rem">Forces</div>
+          <div class="phys-row"><label for="ph-gr">Gravity</label><input type="range" id="ph-gr" min="-50" max="-1" value="-12"><span class="v" id="ph-gr-v">-1.2</span></div>
+          <div class="phys-row"><label for="ph-dr">Drag</label><input type="range" id="ph-dr" min="1" max="100" value="2"><span class="v" id="ph-dr-v">0.02</span></div>
+          <div class="phys-row"><label for="ph-th">Theta</label><input type="range" id="ph-th" min="1" max="20" value="8"><span class="v" id="ph-th-v">0.8</span></div>
+        </div>
+        <div class="panel-bottom">
+          <button class="btn btn-block" id="btn-sim" type="button">Pause simulation</button>
         </div>
       </div>
     </aside>
@@ -394,171 +192,362 @@
     import { computeExtendedMetrics } from './js/reports.js';
     import { CATEGORIES, findGenerator } from './js/generators.js';
     import { FORMATS, serialize, deserialize, triggerDownload } from './js/io.js';
+    import { computeWitnesses, pathEdges, inducedEdges } from './js/witness.js';
+    import { History, saveGraph, loadGraph, debounce } from './js/history.js';
+    import { toast, attachMenu, initTheme, toggleTheme, navHTML, fmtInt } from './js/ui.js';
+
+    initTheme();
+    document.getElementById('nav-slot').innerHTML = navHTML('editor');
     await init();
 
-    // ── thresholds for auto-switching renderer ────────────────────────────────
-    const LARGE_N = 200;   // vertices
-    const LARGE_E = 600;   // edges
+    // ── constants ─────────────────────────────────────────────────────────────
+    const LARGE_N = 200, LARGE_E = 600;
+    const AUTO_ANALYZE_MAX = 40;   // above this, re-analysis is manual
+    const isLarge = (n, e) => n > LARGE_N || e > LARGE_E;
 
-    function isLarge(n, edgeCount) {
-      return n > LARGE_N || edgeCount > LARGE_E;
-    }
-
-    // ── canvas setup ──────────────────────────────────────────────────────────
-    const canvas  = document.getElementById('canvas');
-    const ctx     = canvas.getContext('2d');
-    const canvasWrap = document.getElementById('canvas-wrap');
+    // ── element refs ──────────────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const canvas      = $('canvas');
+    const ctx         = canvas.getContext('2d');
+    const canvasWrap  = $('canvas-wrap');
+    const container   = $('graph-container');
+    const statsEl     = $('stats');
+    const hintEl      = $('hint');
+    const modeBadge   = $('mode-badge');
+    const emptyState  = $('stage-empty');
+    const legendEl    = $('legend');
+    const sidebar     = $('sidebar');
+    const btnUndo     = $('btn-undo');
+    const btnRedo     = $('btn-redo');
+    const staleBanner = $('stale-banner');
+    const analysisBody= $('analysis-body');
 
     // ── WASM graph (canvas mode) ──────────────────────────────────────────────
     const graph = new Graph();
-    const R     = Graph.vertex_radius();
+    const R = Graph.vertex_radius();
 
-    // ── VivaGraph state (large mode) ─────────────────────────────────────────
-    let vivaGraph  = null;
-    let renderer   = null;
-    let vivaLayout = null;
-    let graphics   = null;
-    let nextId     = 0;
-    let edgeSource = null;
-    const container = document.getElementById('graph-container');
+    // ── VivaGraph state (force-directed mode) ─────────────────────────────────
+    let vivaGraph = null, renderer = null, vivaLayout = null, graphics = null;
+    let nextId = 0, edgeSource = null, vivaRunning = true;
 
-    // ── render mode ───────────────────────────────────────────────────────────
-    let currentMode = 'canvas'; // 'canvas' | 'vivagraph'
+    let currentMode = 'canvas';       // 'canvas' | 'vivagraph'
+    let mode = 'vertex';              // active drawing tool
+    let edgeDrag = null, moveDrag = null, panDrag = null, spaceHeld = false;
 
-    function switchToCanvas() {
-      if (currentMode === 'canvas') return;
-      currentMode = 'canvas';
-      canvasWrap.style.display = '';
-      container.style.display  = 'none';
-      modeBadge.textContent = 'Canvas';
-      modeBadge.classList.remove('large');
-      btnMove.style.display = '';
-      btnSim.style.display  = 'none';
-      hintEl.textContent = hints[mode] ?? hints.vertex;
-      updateStats();
+    // ── viewport (pan/zoom) ───────────────────────────────────────────────────
+    // Vertex coordinates live in world space; the view transform maps them to
+    // the screen. This is what makes resizing non-destructive — nothing is ever
+    // clipped away permanently, it just moves off-screen until you fit again.
+    const view = { x: 0, y: 0, k: 1 };
+    const MIN_K = 0.05, MAX_K = 8;
+
+    const toWorld = (sx, sy) => ({ x: (sx - view.x) / view.k, y: (sy - view.y) / view.k });
+
+    function setZoom(k, cx, cy) {
+      const clamped = Math.max(MIN_K, Math.min(MAX_K, k));
+      const px = cx ?? canvas.width / 2, py = cy ?? canvas.height / 2;
+      const before = toWorld(px, py);
+      view.k = clamped;
+      view.x = px - before.x * view.k;
+      view.y = py - before.y * view.k;
+      $('zoom-level').textContent = `${Math.round(view.k * 100)}%`;
       render();
     }
 
-    function switchToVivagraph() {
-      if (currentMode === 'vivagraph') return;
-      currentMode = 'vivagraph';
-      canvasWrap.style.display = 'none';
-      container.style.display  = 'block';   // explicit: '' would revert to CSS display:none
-      modeBadge.textContent = 'Force-directed';
-      modeBadge.classList.add('large');
-      btnMove.style.display = 'none';
-      btnSim.style.display  = '';
-      edgeDrag = moveDrag = null;
-      edgeSource = null;
-      hintEl.textContent = hints[mode] ?? hints.vertex;
-      updateStats();
+    function fitToView(animate = false) {
+      const verts = JSON.parse(graph.vertices_json());
+      if (verts.length === 0) { view.x = 0; view.y = 0; setZoom(1); return; }
+      const xs = verts.map(v => v.x), ys = verts.map(v => v.y);
+      const minX = Math.min(...xs) - R * 2, maxX = Math.max(...xs) + R * 2;
+      const minY = Math.min(...ys) - R * 2, maxY = Math.max(...ys) + R * 2;
+      const w = Math.max(maxX - minX, 1), h = Math.max(maxY - minY, 1);
+      const k = Math.max(MIN_K, Math.min(MAX_K, Math.min(canvas.width / w, canvas.height / h) * 0.9));
+      view.k = k;
+      view.x = canvas.width / 2 - ((minX + maxX) / 2) * k;
+      view.y = canvas.height / 2 - ((minY + maxY) / 2) * k;
+      $('zoom-level').textContent = `${Math.round(view.k * 100)}%`;
+      render();
+      if (animate) toast('Fitted graph to view', { kind: 'info', timeout: 1500 });
     }
 
-    // ── element references ─────────────────────────────────────────────────────
-    const statsEl   = document.getElementById('stats');
-    const hintEl    = document.getElementById('hint');
-    const modeBadge = document.getElementById('mode-badge');
-    const btnMove   = document.getElementById('btn-move');
-    const btnSim    = document.getElementById('btn-sim');
+    // ── palette (re-read so theme switches take effect) ───────────────────────
+    function palette() {
+      const s = getComputedStyle(document.documentElement);
+      const get = n => s.getPropertyValue(n).trim();
+      return {
+        vertex: get('--vertex'), vertexStroke: get('--vertex-stroke'),
+        edge: get('--edge'), text: get('--text'),
+        dim: get('--text-4'),
+        ramp: ['--hl-1','--hl-2','--hl-3','--hl-4','--hl-5','--hl-6'].map(get),
+      };
+    }
+    let COLORS = palette();
 
-    function updateStats() {
+    // ── graph snapshot (single source of truth for save/history) ──────────────
+    function snapshot() {
       if (currentMode === 'canvas') {
-        statsEl.textContent = `${graph.vertex_count()} vertices · ${graph.edge_count()} edges`;
-      } else {
-        if (!vivaGraph) { statsEl.textContent = '0 vertices · 0 edges'; return; }
-        statsEl.textContent =
-          `${vivaGraph.getNodesCount()} vertices · ${vivaGraph.getLinksCount()} edges`;
+        const vertices = JSON.parse(graph.vertices_json());
+        const edges = JSON.parse(graph.edges_json());
+        const idxOf = new Map(vertices.map((v, i) => [v.id, i]));
+        return {
+          n: vertices.length,
+          edges: edges.map(e => [idxOf.get(e.from), idxOf.get(e.to)])
+                      .filter(([a, b]) => a !== undefined && b !== undefined),
+          vertices: vertices.map(v => ({ x: v.x, y: v.y, label: v.label })),
+        };
       }
+      if (!vivaGraph) return { n: 0, edges: [] };
+      const ids = [], idxOf = new Map();
+      vivaGraph.forEachNode(node => { idxOf.set(node.id, ids.length); ids.push(node.id); });
+      const edges = [];
+      vivaGraph.forEachLink(link => {
+        const u = idxOf.get(link.fromId), v = idxOf.get(link.toId);
+        if (u !== undefined && v !== undefined) edges.push([u, v]);
+      });
+      return { n: ids.length, edges };
     }
 
-    // ── toolbar ───────────────────────────────────────────────────────────────
-    let mode     = 'vertex';
-    let edgeDrag = null;
-    let moveDrag = null;
+    function adjacencyOf(snap) {
+      const adj = Array.from({ length: snap.n }, () => []);
+      snap.edges.forEach(([u, v]) => {
+        if (u === v || u == null || v == null) return;
+        if (!adj[u].includes(v)) { adj[u].push(v); adj[v].push(u); }
+      });
+      return adj;
+    }
 
-    const hints = {
-      vertex: 'Click empty canvas to add a vertex',
-      edge:   'Drag from a vertex to another to add an edge',
-      move:   'Drag a vertex to reposition it',
-      delete: 'Click a vertex or edge to delete it',
-    };
+    // ── history & autosave ────────────────────────────────────────────────────
+    const history = new History(snapshot(), {
+      onChange: h => {
+        btnUndo.disabled = !h.canUndo;
+        btnRedo.disabled = !h.canRedo;
+      },
+    });
 
-    document.querySelectorAll('.tool-btn[id^="btn-"]').forEach(btn => {
-      const toolId = btn.id.replace('btn-', '');
-      if (!hints[toolId]) return;
-      btn.addEventListener('click', () => {
-        mode = toolId;
-        document.querySelectorAll('.tool-btn[id^="btn-"]').forEach(b => {
-          if (hints[b.id.replace('btn-', '')]) b.classList.remove('active');
-        });
-        btn.classList.add('active');
-        hintEl.textContent = hints[mode];
-        if (currentMode === 'canvas') {
-          canvas.style.cursor = mode === 'vertex' ? 'crosshair'
-                              : mode === 'move'   ? 'grab'
-                              : 'pointer';
-        }
-        edgeDrag = moveDrag = null;
-        edgeSource = null;
-        render();
+    const autosave = debounce(() => saveGraph(snapshot()), 600);
+
+    /** Call after any mutation: records history, autosaves, refreshes chrome. */
+    function commit({ record = true } = {}) {
+      const snap = snapshot();
+      if (record) history.push(snap);
+      autosave();
+      updateStats();
+      markStale();
+      render();
+    }
+
+    let restoring = false;
+    function restore(snap) {
+      restoring = true;
+      try {
+        applyLoaded(snap, { record: false, fit: false });
+      } finally {
+        restoring = false;
+      }
+      updateStats();
+      markStale();
+    }
+
+    btnUndo.addEventListener('click', () => {
+      const snap = history.undo();
+      if (snap) { restore(snap); toast('Undid last change', { timeout: 1200 }); }
+    });
+    btnRedo.addEventListener('click', () => {
+      const snap = history.redo();
+      if (snap) { restore(snap); toast('Redid change', { timeout: 1200 }); }
+    });
+
+    $('btn-clear').addEventListener('click', () => {
+      const snap = snapshot();
+      if (snap.n === 0) return;
+      clearCanvasGraph();
+      clearWitness();
+      commit();
+      toast(`Cleared ${fmtInt(snap.n)} vertices`, {
+        kind: 'warn',
+        action: { label: 'Undo', onClick: () => { const s = history.undo(); if (s) restore(s); } },
       });
     });
 
-    // ── canvas rendering ──────────────────────────────────────────────────────
-    const COLORS = {
-      vertex:       '#e94560',
-      vertexStroke: '#ff6b8a',
-      edgeLine:     '#4a9eff',
-      edgeDrag:     'rgba(74,158,255,0.5)',
-      label:        '#fff',
+    // ── stats, hints, empty state ─────────────────────────────────────────────
+    const hints = {
+      vertex: 'Click empty canvas to add a vertex',
+      edge:   'Drag from one vertex to another to connect them',
+      move:   'Drag a vertex to reposition it',
+      delete: 'Click a vertex or edge to delete it',
     };
+    const vivaHints = { ...hints, edge: 'Click a source vertex, then a target', move: 'Drag vertices directly in force-directed view' };
+
+    function updateStats() {
+      const snap = snapshot();
+      statsEl.textContent = `${fmtInt(snap.n)} vertices · ${fmtInt(snap.edges.length)} edges`;
+      emptyState.hidden = snap.n > 0 || currentMode !== 'canvas';
+    }
+
+    function setHint(text) { hintEl.textContent = text; }
+
+    // ── renderer switching ────────────────────────────────────────────────────
+    function switchToCanvas({ notify = false } = {}) {
+      if (currentMode === 'canvas') return;
+      currentMode = 'canvas';
+      canvasWrap.style.display = '';
+      container.style.display = 'none';
+      modeBadge.textContent = 'Canvas';
+      modeBadge.classList.remove('force');
+      $('tool-move').style.display = '';
+      $('tab-btn-physics').hidden = true;
+      setHint(hints[mode] ?? hints.vertex);
+      updateStats();
+      render();
+      if (notify) toast('Switched to canvas view — drag between vertices to connect.', { timeout: 4000 });
+    }
+
+    function switchToVivagraph({ notify = false } = {}) {
+      if (currentMode === 'vivagraph') return;
+      currentMode = 'vivagraph';
+      canvasWrap.style.display = 'none';
+      container.style.display = 'block';
+      modeBadge.textContent = 'Force-directed';
+      modeBadge.classList.add('force');
+      $('tool-move').style.display = 'none';
+      $('tab-btn-physics').hidden = false;
+      edgeDrag = moveDrag = null;
+      edgeSource = null;
+      clearWitness();
+      setHint(vivaHints[mode] ?? vivaHints.vertex);
+      emptyState.hidden = true;
+      updateStats();
+      // The old build swapped renderers silently; users kept trying to drag
+      // edges and nothing happened. Say what changed and why.
+      if (notify) {
+        toast('Large graph — switched to force-directed view. Click a source vertex then a target to connect.',
+              { kind: 'warn', timeout: 7000 });
+      }
+    }
+
+    modeBadge.addEventListener('click', () => {
+      const snap = snapshot();
+      if (currentMode === 'vivagraph') {
+        if (isLarge(snap.n, snap.edges.length)) {
+          toast(`${fmtInt(snap.n)} vertices is too many for the canvas renderer.`, { kind: 'warn' });
+          return;
+        }
+        applyToCanvas(snap, { fit: true });
+        switchToCanvas({ notify: true });
+      } else {
+        applyToVivagraph(snap);
+        switchToVivagraph({ notify: true });
+      }
+    });
+
+    // ── canvas rendering ──────────────────────────────────────────────────────
+    // A witness is the structure proving an analysis result — the actual clique,
+    // colouring, cycle, or matching. Painting it is the whole point of the panel.
+    let witness = null;  // { title, vertexColors?, verts?, edges?, dim? , legend: [] }
+
+    function clearWitness() {
+      witness = null;
+      legendEl.hidden = true;
+      document.querySelectorAll('.row.showing').forEach(el => el.classList.remove('showing'));
+      render();
+    }
+    $('legend-close').addEventListener('click', clearWitness);
+
+    function showWitness(w, rowEl) {
+      document.querySelectorAll('.row.showing').forEach(el => el.classList.remove('showing'));
+      if (currentMode !== 'canvas') {
+        toast('Highlighting is available in the canvas view.', { kind: 'warn' });
+        return;
+      }
+      witness = w;
+      rowEl?.classList.add('showing');
+      $('legend-title').textContent = w.title;
+      $('legend-items').innerHTML = (w.legend ?? [])
+        .map(([color, label]) =>
+          `<div class="item"><span class="swatch" style="background:${color}"></span>${label}</div>`)
+        .join('');
+      legendEl.hidden = false;
+      render();
+    }
 
     function render() {
       if (currentMode !== 'canvas') return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(view.k, 0, 0, view.k, view.x, view.y);
 
       const vertices = JSON.parse(graph.vertices_json());
-      const edges    = JSON.parse(graph.edges_json());
+      const edges = JSON.parse(graph.edges_json());
       const vmap = {};
       vertices.forEach(v => { vmap[v.id] = v; });
+      // Witnesses are indexed 0..n-1 in draw order; map back to vertex ids.
+      const idxOf = new Map(vertices.map((v, i) => [v.id, i]));
 
-      ctx.lineWidth = 2; ctx.strokeStyle = COLORS.edgeLine; ctx.lineCap = 'round';
+      const hlVerts = witness?.verts ? new Set(witness.verts) : null;
+      const hlEdges = witness?.edges
+        ? new Set(witness.edges.map(([a, b]) => a < b ? `${a}-${b}` : `${b}-${a}`))
+        : null;
+      const dim = witness?.dim ?? false;
+
+      ctx.lineCap = 'round';
       edges.forEach(e => {
         const a = vmap[e.from], b = vmap[e.to];
         if (!a || !b) return;
+        const ia = idxOf.get(e.from), ib = idxOf.get(e.to);
+        const key = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
+        const on = hlEdges?.has(key);
+        ctx.globalAlpha = dim && hlEdges && !on ? 0.16 : 1;
+        ctx.lineWidth = on ? 4.5 / Math.max(view.k, 0.5) : 2 / Math.max(view.k, 0.5);
+        ctx.strokeStyle = on ? (witness.edgeColor ?? COLORS.ramp[0]) : COLORS.edge;
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       });
+      ctx.globalAlpha = 1;
 
       if (edgeDrag) {
         const src = vmap[edgeDrag.fromId];
         if (src) {
-          ctx.lineWidth = 2; ctx.strokeStyle = COLORS.edgeDrag; ctx.setLineDash([6, 4]);
-          ctx.beginPath(); ctx.moveTo(src.x, src.y);
-          ctx.lineTo(edgeDrag.curX, edgeDrag.curY); ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.lineWidth = 2 / Math.max(view.k, 0.5);
+          ctx.strokeStyle = COLORS.edge;
+          ctx.globalAlpha = 0.55;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(src.x, src.y); ctx.lineTo(edgeDrag.curX, edgeDrag.curY); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
         }
       }
 
       vertices.forEach(v => {
+        const i = idxOf.get(v.id);
+        const painted = witness?.vertexColors?.[i];
+        const on = hlVerts?.has(i);
+        const faded = dim && ((hlVerts && !on) || (witness?.vertexColors && !painted));
+        ctx.globalAlpha = faded ? 0.18 : 1;
+
         ctx.beginPath(); ctx.arc(v.x, v.y, R, 0, Math.PI * 2);
-        ctx.fillStyle = COLORS.vertex; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = COLORS.vertexStroke; ctx.stroke();
-        ctx.fillStyle = COLORS.label;
+        ctx.fillStyle = painted ?? (on ? (witness.vertColor ?? COLORS.ramp[0]) : COLORS.vertex);
+        ctx.fill();
+        ctx.lineWidth = (on || painted ? 3 : 2) / Math.max(view.k, 0.5);
+        ctx.strokeStyle = on || painted ? '#ffffff' : COLORS.vertexStroke;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
         ctx.font = `bold ${R * 0.75}px system-ui`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(v.label, v.x, v.y);
       });
+      ctx.globalAlpha = 1;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
-    // ── canvas mouse helpers ───────────────────────────────────────────────────
+    // ── canvas interaction ────────────────────────────────────────────────────
     function canvasPos(e) {
       const rect = canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      return toWorld(e.clientX - rect.left, e.clientY - rect.top);
     }
 
     function edgeAt(edges, vertices, x, y) {
       const vmap = {};
       vertices.forEach(v => { vmap[v.id] = v; });
+      const tol = 6 / view.k;
       for (const e of edges) {
         const a = vmap[e.from], b = vmap[e.to];
         if (!a || !b) continue;
@@ -567,19 +556,27 @@
         if (len2 === 0) continue;
         const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2));
         const px = a.x + t * dx - x, py = a.y + t * dy - y;
-        if (Math.sqrt(px * px + py * py) < 6) return e.id;
+        if (Math.sqrt(px * px + py * py) < tol) return e.id;
       }
       return -1;
     }
 
-    // ── canvas mouse events ───────────────────────────────────────────────────
     canvas.addEventListener('mousedown', e => {
       if (currentMode !== 'canvas') return;
+      // Middle button or Space+drag pans, in every tool mode.
+      if (e.button === 1 || spaceHeld) {
+        e.preventDefault();
+        panDrag = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+      if (e.button !== 0) return;
+
       const { x, y } = canvasPos(e);
       const vid = graph.vertex_at(x, y);
 
       if (mode === 'vertex') {
-        if (vid === -1) { graph.add_vertex(x, y); updateStats(); render(); }
+        if (vid === -1) { graph.add_vertex(x, y); commit(); }
       } else if (mode === 'edge') {
         if (vid !== -1) edgeDrag = { fromId: vid, curX: x, curY: y };
       } else if (mode === 'move') {
@@ -589,19 +586,24 @@
           canvas.style.cursor = 'grabbing';
         }
       } else if (mode === 'delete') {
-        if (vid !== -1) {
-          graph.delete_vertex(vid); updateStats(); render();
-        } else {
+        if (vid !== -1) { graph.delete_vertex(vid); clearWitness(); commit(); }
+        else {
           const verts = JSON.parse(graph.vertices_json());
-          const edgs  = JSON.parse(graph.edges_json());
+          const edgs = JSON.parse(graph.edges_json());
           const eid = edgeAt(edgs, verts, x, y);
-          if (eid !== -1) { graph.delete_edge(eid); updateStats(); render(); }
+          if (eid !== -1) { graph.delete_edge(eid); clearWitness(); commit(); }
         }
       }
     });
 
     canvas.addEventListener('mousemove', e => {
       if (currentMode !== 'canvas') return;
+      if (panDrag) {
+        view.x = panDrag.ox + (e.clientX - panDrag.sx);
+        view.y = panDrag.oy + (e.clientY - panDrag.sy);
+        render();
+        return;
+      }
       const { x, y } = canvasPos(e);
       if (edgeDrag) { edgeDrag.curX = x; edgeDrag.curY = y; render(); }
       if (moveDrag) { graph.move_vertex(moveDrag.id, x - moveDrag.offsetX, y - moveDrag.offsetY); render(); }
@@ -609,51 +611,134 @@
 
     canvas.addEventListener('mouseup', e => {
       if (currentMode !== 'canvas') return;
+      if (panDrag) { panDrag = null; canvas.style.cursor = cursorFor(mode); return; }
       const { x, y } = canvasPos(e);
       if (edgeDrag) {
         const toId = graph.vertex_at(x, y);
-        if (toId !== -1 && toId !== edgeDrag.fromId) {
-          graph.add_edge(edgeDrag.fromId, toId); updateStats();
-        }
-        edgeDrag = null; render();
+        if (toId !== -1 && toId !== edgeDrag.fromId) { graph.add_edge(edgeDrag.fromId, toId); edgeDrag = null; commit(); }
+        else { edgeDrag = null; render(); }
       }
-      if (moveDrag) { moveDrag = null; canvas.style.cursor = 'grab'; }
+      if (moveDrag) { moveDrag = null; canvas.style.cursor = cursorFor(mode); commit(); }
     });
 
     canvas.addEventListener('mouseleave', () => {
       if (edgeDrag) { edgeDrag = null; render(); }
-      if (moveDrag) moveDrag = null;
+      if (moveDrag) { moveDrag = null; commit(); }
+      if (panDrag)  { panDrag = null; canvas.style.cursor = cursorFor(mode); }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      if (currentMode !== 'canvas') return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setZoom(view.k * factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+
+    $('btn-zoom-in').addEventListener('click', () => setZoom(view.k * 1.25));
+    $('btn-zoom-out').addEventListener('click', () => setZoom(view.k / 1.25));
+    $('btn-fit').addEventListener('click', () => fitToView(true));
+
+    function cursorFor(m) {
+      return m === 'vertex' ? 'crosshair' : m === 'move' ? 'grab' : 'pointer';
+    }
+
+    // ── tools ─────────────────────────────────────────────────────────────────
+    function selectTool(toolId) {
+      if (!hints[toolId]) return;
+      mode = toolId;
+      document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === toolId));
+      setHint((currentMode === 'canvas' ? hints : vivaHints)[mode]);
+      if (currentMode === 'canvas') canvas.style.cursor = cursorFor(mode);
+      edgeDrag = moveDrag = null;
+      edgeSource = null;
+      render();
+    }
+    document.querySelectorAll('[data-tool]').forEach(btn =>
+      btn.addEventListener('click', () => selectTool(btn.dataset.tool)));
+
+    // ── keyboard ──────────────────────────────────────────────────────────────
+    const TOOL_KEYS = { v: 'vertex', e: 'edge', m: 'move', d: 'delete' };
+
+    function typingInField(el) {
+      return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (typingInField(e.target)) return;
+
+      if (e.key === ' ' && !spaceHeld) {
+        spaceHeld = true;
+        if (currentMode === 'canvas') canvas.style.cursor = 'grab';
+        e.preventDefault();
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        const snap = e.shiftKey ? history.redo() : history.undo();
+        if (snap) restore(snap);
+        else toast(e.shiftKey ? 'Nothing to redo' : 'Nothing to undo', { timeout: 1200 });
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        const snap = history.redo();
+        if (snap) restore(snap);
+        return;
+      }
+      if (mod) return;
+
+      const tool = TOOL_KEYS[e.key.toLowerCase()];
+      if (tool) { e.preventDefault(); selectTool(tool); return; }
+
+      if (e.key === 'Escape') {
+        if (edgeDrag || edgeSource !== null) {
+          edgeDrag = null; edgeSource = null;
+          setHint((currentMode === 'canvas' ? hints : vivaHints)[mode]);
+          render();
+        } else if (witness) clearWitness();
+        return;
+      }
+      if (e.key.toLowerCase() === 'f') { e.preventDefault(); fitToView(true); return; }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(view.k * 1.25); return; }
+      if (e.key === '-') { e.preventDefault(); setZoom(view.k / 1.25); return; }
+      if (e.key.toLowerCase() === 'a') { e.preventDefault(); showTab('analyze'); runAnalysis(); return; }
+    });
+
+    document.addEventListener('keyup', e => {
+      if (e.key === ' ') {
+        spaceHeld = false;
+        if (currentMode === 'canvas' && !panDrag) canvas.style.cursor = cursorFor(mode);
+      }
     });
 
     // ── VivaGraph renderer ────────────────────────────────────────────────────
-    let vivaRunning = true;
+    function physicsSettings() {
+      return {
+        springLength: +$('ph-sl').value,
+        springCoeff:  +$('ph-sc').value / 10000,
+        gravity:      +$('ph-gr').value / 10,
+        dragCoeff:    +$('ph-dr').value / 100,
+        theta:        +$('ph-th').value / 10,
+      };
+    }
 
     function buildRenderer(g) {
       if (renderer) { renderer.dispose(); renderer = null; }
       container.innerHTML = '';
-
       vivaGraph = g;
-      nextId    = g.getNodesCount();
+      nextId = g.getNodesCount();
 
       graphics = Viva.Graph.View.webglGraphics();
-      graphics.node(() => Viva.Graph.View.webglSquare(10, '#e94560'));
-      graphics.link(() => Viva.Graph.View.webglLine('#4a9eff'));
+      graphics.node(() => Viva.Graph.View.webglSquare(10, COLORS.vertex));
+      graphics.link(() => Viva.Graph.View.webglLine(COLORS.edge));
 
-      vivaLayout = Viva.Graph.Layout.forceDirected(vivaGraph, {
-        springLength: 80,
-        springCoeff:  0.0008,
-        gravity:      -1.2,
-        dragCoeff:    0.02,
-        theta:        0.8,
-      });
-
+      vivaLayout = Viva.Graph.Layout.forceDirected(vivaGraph, physicsSettings());
       renderer = Viva.Graph.View.renderer(vivaGraph, {
-        graphics,
-        layout:      vivaLayout,
-        container,
-        renderLinks: true,
+        graphics, layout: vivaLayout, container, renderLinks: true,
       });
-
       renderer.run();
       if (!vivaRunning) renderer.pause();
 
@@ -661,43 +746,65 @@
       nodeEvents.click(node => {
         if (mode === 'delete') {
           vivaGraph.removeNode(node.id);
-          updateStats();
+          commit();
         } else if (mode === 'edge') {
           if (edgeSource === null) {
             edgeSource = node.id;
-            hintEl.textContent = `Source: ${node.id} — now click the target vertex`;
+            setHint(`Source ${node.id} selected — click the target vertex (Esc to cancel)`);
           } else {
             if (edgeSource !== node.id && !vivaGraph.hasLink(edgeSource, node.id)) {
               vivaGraph.addLink(edgeSource, node.id);
-              updateStats();
+              commit();
             }
             edgeSource = null;
-            hintEl.textContent = hints.edge;
+            setHint(vivaHints.edge);
           }
         }
       });
-
       updateStats();
     }
 
-    // Click on empty vivagraph area to add a vertex
     container.addEventListener('click', () => {
       if (currentMode !== 'vivagraph' || mode !== 'vertex' || !vivaGraph) return;
       vivaGraph.addNode(nextId++);
-      updateStats();
+      commit();
     });
 
-    // Pause / Resume vivagraph simulation
-    btnSim.addEventListener('click', function() {
+    $('btn-sim').addEventListener('click', function () {
       vivaRunning = !vivaRunning;
-      this.textContent = vivaRunning ? 'Pause' : 'Resume';
-      this.classList.toggle('on', vivaRunning);
+      this.textContent = vivaRunning ? 'Pause simulation' : 'Resume simulation';
+      this.classList.toggle('toggled', !vivaRunning);
       if (renderer) vivaRunning ? renderer.resume() : renderer.pause();
     });
 
-    // ── generator: layout helpers ────────────────────────────────────────────
+    // Physics sliders — folded in from the retired large-graph.html page.
+    const physFmt = {
+      'ph-sl': v => v, 'ph-sc': v => (v / 10000).toFixed(4),
+      'ph-gr': v => (v / 10).toFixed(1), 'ph-dr': v => (v / 100).toFixed(2),
+      'ph-th': v => (v / 10).toFixed(1),
+    };
+    Object.keys(physFmt).forEach(id => {
+      const el = $(id);
+      const out = $(`${id}-v`);
+      const sync = () => {
+        out.textContent = physFmt[id](+el.value);
+        if (vivaLayout?.simulator) {
+          const s = physicsSettings();
+          vivaLayout.simulator.springLength(s.springLength);
+          vivaLayout.simulator.springCoeff(s.springCoeff);
+          vivaLayout.simulator.gravity(s.gravity);
+          vivaLayout.simulator.dragCoeff(s.dragCoeff);
+          vivaLayout.simulator.theta(s.theta);
+        }
+      };
+      el.addEventListener('input', sync);
+      sync();
+    });
+    $('phys-note').textContent = 'Live force-layout parameters. Applies to the force-directed renderer.';
+
+    // ── generator layouts ─────────────────────────────────────────────────────
     function circlePos(n, cx, cy, r) {
-      return Array.from({length: n}, (_, i) => {
+      return Array.from({ length: n }, (_, i) => {
         const a = (2 * Math.PI * i / n) - Math.PI / 2;
         return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
       });
@@ -709,117 +816,98 @@
 
       if (layout === 'path') {
         if (n === 1) return [[cx, cy]];
-        return Array.from({length: n}, (_, i) => [cx - r*0.9 + (i/(n-1))*r*1.8, cy]);
+        return Array.from({ length: n }, (_, i) => [cx - r * 0.9 + (i / (n - 1)) * r * 1.8, cy]);
       }
       if (layout === 'star' || layout === 'wheel') {
-        const nRim = n - 1;
-        const pos = [[cx, cy]];
+        const nRim = n - 1, pos = [[cx, cy]];
         for (let i = 0; i < nRim; i++) {
-          const a = (2*Math.PI*i/nRim) - Math.PI/2;
-          pos.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+          const a = (2 * Math.PI * i / nRim) - Math.PI / 2;
+          pos.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
         }
         return pos;
       }
       if (layout === 'two-circle') {
-        const half = Math.floor(n/2);
-        const pos = [];
+        const half = Math.floor(n / 2), pos = [];
         for (let i = 0; i < half; i++) {
-          const a = (2*Math.PI*i/half) - Math.PI/2;
-          pos.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+          const a = (2 * Math.PI * i / half) - Math.PI / 2;
+          pos.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
         }
         const inner = n - half;
         for (let i = 0; i < inner; i++) {
-          const a = (2*Math.PI*i/inner) - Math.PI/2;
-          pos.push([cx + r*0.5*Math.cos(a), cy + r*0.5*Math.sin(a)]);
+          const a = (2 * Math.PI * i / inner) - Math.PI / 2;
+          pos.push([cx + r * 0.5 * Math.cos(a), cy + r * 0.5 * Math.sin(a)]);
         }
         return pos;
       }
       if (layout === 'grotzsch') {
         const pos = [];
         for (let i = 0; i < 5; i++) {
-          const a = (2*Math.PI*i/5) - Math.PI/2;
-          pos.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+          const a = (2 * Math.PI * i / 5) - Math.PI / 2;
+          pos.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
         }
         for (let i = 0; i < 5; i++) {
-          const a = (2*Math.PI*i/5) - Math.PI/2 + Math.PI/5;
-          pos.push([cx + r*0.45*Math.cos(a), cy + r*0.45*Math.sin(a)]);
+          const a = (2 * Math.PI * i / 5) - Math.PI / 2 + Math.PI / 5;
+          pos.push([cx + r * 0.45 * Math.cos(a), cy + r * 0.45 * Math.sin(a)]);
         }
         pos.push([cx, cy]);
         return pos;
       }
       if (layout === 'bipartite') {
         const leftN = params.m !== undefined ? params.m : params.n;
-        const rightN = n - leftN;
-        const pos = [];
-        const gap = Math.min(r*0.7, 100);
-        const lSp = leftN  > 1 ? Math.min(r*1.6/(leftN -1), 50) : 0;
-        const rSp = rightN > 1 ? Math.min(r*1.6/(rightN-1), 50) : 0;
-        for (let i = 0; i < leftN;  i++) pos.push([cx - gap, cy + (i-(leftN -1)/2)*lSp]);
-        for (let i = 0; i < rightN; i++) pos.push([cx + gap, cy + (i-(rightN-1)/2)*rSp]);
+        const rightN = n - leftN, pos = [];
+        const gap = Math.min(r * 0.7, 100);
+        const lSp = leftN > 1 ? Math.min(r * 1.6 / (leftN - 1), 50) : 0;
+        const rSp = rightN > 1 ? Math.min(r * 1.6 / (rightN - 1), 50) : 0;
+        for (let i = 0; i < leftN; i++)  pos.push([cx - gap, cy + (i - (leftN - 1) / 2) * lSp]);
+        for (let i = 0; i < rightN; i++) pos.push([cx + gap, cy + (i - (rightN - 1) / 2) * rSp]);
         return pos;
       }
       if (layout === 'tripartite') {
-        const {m, n: nn, o} = params;
-        const pos = [];
-        const gap = Math.min(r*0.62, 90);
-        function colPos(count, xOff) {
-          const sp = count > 1 ? Math.min(r*1.6/(count-1), 50) : 0;
-          for (let i = 0; i < count; i++) pos.push([cx + xOff, cy + (i-(count-1)/2)*sp]);
-        }
+        const { m, n: nn, o } = params, pos = [];
+        const gap = Math.min(r * 0.62, 90);
+        const colPos = (count, xOff) => {
+          const sp = count > 1 ? Math.min(r * 1.6 / (count - 1), 50) : 0;
+          for (let i = 0; i < count; i++) pos.push([cx + xOff, cy + (i - (count - 1) / 2) * sp]);
+        };
         colPos(m, -gap); colPos(nn, 0); colPos(o, gap);
         return pos;
       }
       if (layout === 'grid') {
         const rows = params.m, cols = params.n;
-        const sp = Math.min(r*1.7/Math.max(rows-1, cols-1, 1), 45);
+        const sp = Math.min(r * 1.7 / Math.max(rows - 1, cols - 1, 1), 45);
         const pos = [];
         for (let row = 0; row < rows; row++)
           for (let col = 0; col < cols; col++)
-            pos.push([cx + (col-(cols-1)/2)*sp, cy + (row-(rows-1)/2)*sp]);
+            pos.push([cx + (col - (cols - 1) / 2) * sp, cy + (row - (rows - 1) / 2) * sp]);
         return pos;
       }
-      if (layout === 'helm') {
-        const nRim = params.n;
-        const pos = [[cx, cy]];
+      if (layout === 'helm' || layout === 'sunlet') {
+        const nRim = params.n, pos = layout === 'helm' ? [[cx, cy]] : [];
         for (let i = 0; i < nRim; i++) {
-          const a = (2*Math.PI*i/nRim) - Math.PI/2;
-          pos.push([cx + r*0.5*Math.cos(a), cy + r*0.5*Math.sin(a)]);
+          const a = (2 * Math.PI * i / nRim) - Math.PI / 2;
+          pos.push([cx + r * 0.5 * Math.cos(a), cy + r * 0.5 * Math.sin(a)]);
         }
         for (let i = 0; i < nRim; i++) {
-          const a = (2*Math.PI*i/nRim) - Math.PI/2;
-          pos.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
-        }
-        return pos;
-      }
-      if (layout === 'sunlet') {
-        const nC = params.n;
-        const pos = [];
-        for (let i = 0; i < nC; i++) {
-          const a = (2*Math.PI*i/nC) - Math.PI/2;
-          pos.push([cx + r*0.5*Math.cos(a), cy + r*0.5*Math.sin(a)]);
-        }
-        for (let i = 0; i < nC; i++) {
-          const a = (2*Math.PI*i/nC) - Math.PI/2;
-          pos.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+          const a = (2 * Math.PI * i / nRim) - Math.PI / 2;
+          pos.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
         }
         return pos;
       }
       if (layout === 'tadpole') {
-        const cycleN = params.n, tailK = params.k;
-        const pos = [];
+        const cycleN = params.n, tailK = params.k, pos = [];
         const cR = r * 0.55, cX = cx - r * 0.22;
         for (let i = 0; i < cycleN; i++) {
-          const a = 2*Math.PI*i/cycleN;
-          pos.push([cX + cR*Math.cos(a), cy + cR*Math.sin(a)]);
+          const a = 2 * Math.PI * i / cycleN;
+          pos.push([cX + cR * Math.cos(a), cy + cR * Math.sin(a)]);
         }
         const startX = cX + cR;
         const sp = Math.min((r - cR) / Math.max(tailK, 1), 38);
-        for (let i = 0; i < tailK; i++) pos.push([startX + (i+1)*sp, cy]);
+        for (let i = 0; i < tailK; i++) pos.push([startX + (i + 1) * sp, cy]);
         return pos;
       }
       if (layout === 'tree') {
         if (n === 1) return [[cx, cy]];
-        const adj = Array.from({length: n}, () => []);
+        const adj = Array.from({ length: n }, () => []);
         edges.forEach(([u, v]) => { adj[u].push(v); adj[v].push(u); });
         const depth = new Array(n).fill(-1);
         depth[0] = 0;
@@ -836,468 +924,631 @@
           }
         }
         const maxD = byDepth.length - 1;
-        const vSp = maxD > 0 ? r*1.7/maxD : r;
+        const vSp = maxD > 0 ? r * 1.7 / maxD : r;
         const pos = new Array(n);
-        byDepth.forEach((level, d) => {
-          level.forEach((v, idx) => {
-            pos[v] = [cx - r*0.9 + (idx+0.5)*(r*1.8/level.length), cy - r*0.8 + d*vSp];
-          });
-        });
+        byDepth.forEach((level, d) => level.forEach((v, idx) => {
+          pos[v] = [cx - r * 0.9 + (idx + 0.5) * (r * 1.8 / level.length), cy - r * 0.8 + d * vSp];
+        }));
         return pos;
       }
       return circlePos(n, cx, cy, r);
     }
 
-    // ── apply generators ──────────────────────────────────────────────────────
-    function applyCanvas(gen, params, result) {
-      switchToCanvas();
-      const cx = canvas.width / 2, cy = canvas.height / 2;
-      const r  = Math.min(canvas.width, canvas.height) * 0.38;
-      const positions = computePositions(gen, params, result, cx, cy, r);
+    // ── applying graphs ───────────────────────────────────────────────────────
+    function clearCanvasGraph() {
       JSON.parse(graph.vertices_json()).forEach(v => graph.delete_vertex(v.id));
-      const ids = positions.map(([x, y]) => graph.add_vertex(x, y));
-      result.edges.forEach(([u, v]) => graph.add_edge(ids[u], ids[v]));
-      updateStats(); render();
     }
 
-    function applyVivagraph(data) {
-      switchToVivagraph();
+    function applyToCanvas(data, { positions = null, fit = true } = {}) {
+      clearCanvasGraph();
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      const r = Math.min(canvas.width, canvas.height) * 0.38;
+      const pos = positions
+        ?? (data.vertices?.some(v => v.x != null)
+              ? data.vertices.map(v => [v.x ?? 0, v.y ?? 0])
+              : circlePos(data.n, cx, cy, r));
+      const ids = pos.map(([x, y]) => graph.add_vertex(x, y));
+      data.edges.forEach(([u, v]) => {
+        if (u != null && v != null && u < ids.length && v < ids.length) graph.add_edge(ids[u], ids[v]);
+      });
+      if (fit) fitToView();
+    }
+
+    function applyToVivagraph(data) {
       const g = Viva.Graph.graph();
       for (let i = 0; i < data.n; i++) g.addNode(i);
       data.edges.forEach(([u, v]) => g.addLink(u, v));
-      // Wait one frame so the container has been laid out and has real dimensions
-      // before VivaGraph creates its WebGL canvas inside it.
+      // Wait a frame so the container is laid out before WebGL sizes itself.
       requestAnimationFrame(() => buildRenderer(g));
     }
 
     function applyGenerator(gen, params) {
       const result = gen.build(params);
+      clearWitness();
       if (isLarge(result.n, result.edges.length)) {
-        applyVivagraph(result);
+        const wasCanvas = currentMode === 'canvas';
+        applyToVivagraph(result);
+        switchToVivagraph({ notify: wasCanvas });
       } else {
-        applyCanvas(gen, params, result);
+        switchToCanvas();
+        const cx = canvas.width / 2, cy = canvas.height / 2;
+        const r = Math.min(canvas.width, canvas.height) * 0.38;
+        applyToCanvas(result, { positions: computePositions(gen, params, result, cx, cy, r) });
       }
+      commit();
+    }
+
+    function applyLoaded(data, { record = true, fit = true } = {}) {
+      clearWitness();
+      if (isLarge(data.n, data.edges.length)) {
+        const wasCanvas = currentMode === 'canvas';
+        applyToVivagraph(data);
+        switchToVivagraph({ notify: wasCanvas });
+      } else {
+        switchToCanvas();
+        applyToCanvas(data, { fit });
+      }
+      if (record) commit();
     }
 
     // ── save / load ───────────────────────────────────────────────────────────
-    function graphData() {
-      if (currentMode === 'canvas') {
-        const vertices = JSON.parse(graph.vertices_json());
-        const edges    = JSON.parse(graph.edges_json());
-        const idxOf    = new Map(vertices.map((v, i) => [v.id, i]));
-        return {
-          n:        vertices.length,
-          edges:    edges.map(e => [idxOf.get(e.from), idxOf.get(e.to)]),
-          vertices: vertices.map(v => ({ x: v.x, y: v.y, label: v.label })),
-        };
-      } else {
-        if (!vivaGraph) return { n: 0, edges: [] };
-        const ids = []; const idxOf = new Map();
-        vivaGraph.forEachNode(node => { idxOf.set(node.id, ids.length); ids.push(node.id); });
-        const edges = [];
-        vivaGraph.forEachLink(link => {
-          const u = idxOf.get(link.fromId), v = idxOf.get(link.toId);
-          if (u !== undefined && v !== undefined) edges.push([u, v]);
-        });
-        return { n: ids.length, edges };
-      }
-    }
-
-    function applyLoaded(data) {
-      if (isLarge(data.n, data.edges.length)) {
-        applyVivagraph(data);
-      } else {
-        switchToCanvas();
-        JSON.parse(graph.vertices_json()).forEach(v => graph.delete_vertex(v.id));
-        const hasPos = data.vertices?.some(v => v.x != null);
-        const cx = canvas.width / 2, cy = canvas.height / 2;
-        const r  = Math.min(canvas.width, canvas.height) * 0.38;
-        const positions = hasPos
-          ? data.vertices.map(v => [v.x ?? 0, v.y ?? 0])
-          : circlePos(data.n, cx, cy, r);
-        const ids = positions.map(([x, y]) => graph.add_vertex(x, y));
-        data.edges.forEach(([u, v]) => {
-          if (u != null && v != null && u < ids.length && v < ids.length)
-            graph.add_edge(ids[u], ids[v]);
-        });
-        updateStats(); render();
-      }
-    }
-
-    const saveMenu  = document.getElementById('save-menu');
-    const fileInput = document.getElementById('file-input');
-
-    document.getElementById('btn-save').addEventListener('click', e => {
-      saveMenu.classList.toggle('open'); e.stopPropagation();
-    });
-
-    saveMenu.addEventListener('click', e => {
-      const opt = e.target.closest('.io-opt');
-      if (!opt) return;
-      const fmt = FORMATS.find(f => f.id === opt.dataset.fmt);
+    attachMenu($('btn-save'), $('save-menu'), item => {
+      const fmt = FORMATS.find(f => f.id === item.dataset.fmt);
       if (!fmt) return;
-      triggerDownload(serialize(graphData(), fmt.id), `graph${fmt.ext}`, fmt.mime);
-      saveMenu.classList.remove('open');
+      const snap = snapshot();
+      if (snap.n === 0) { toast('Nothing to save — the graph is empty.', { kind: 'warn' }); return; }
+      triggerDownload(serialize(snap, fmt.id), `graph${fmt.ext}`, fmt.mime);
+      toast(`Saved as ${fmt.ext}`, { kind: 'ok', timeout: 2000 });
     });
 
-    document.getElementById('btn-load').addEventListener('click', () => fileInput.click());
+    const fileInput = $('file-input');
+    $('btn-load').addEventListener('click', () => fileInput.click());
 
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
+    function loadFile(file) {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = ev => {
-        try { applyLoaded(deserialize(ev.target.result, file.name)); }
-        catch (err) { alert(`Load failed: ${err.message}`); }
+        try {
+          const data = deserialize(ev.target.result, file.name);
+          applyLoaded(data);
+          toast(`Loaded ${fmtInt(data.n)} vertices from ${file.name}`, { kind: 'ok' });
+        } catch (err) {
+          toast(`Could not load ${file.name}: ${err.message}`, { kind: 'error' });
+        }
       };
+      reader.onerror = () => toast(`Could not read ${file.name}`, { kind: 'error' });
       reader.readAsText(file);
-      fileInput.value = '';
-    });
+    }
 
-    document.addEventListener('click', () => saveMenu.classList.remove('open'));
+    fileInput.addEventListener('change', () => { loadFile(fileInput.files[0]); fileInput.value = ''; });
 
-    // ── sidebar tabs ──────────────────────────────────────────────────────────
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const t = btn.dataset.tab;
-        document.getElementById('tab-generate').hidden = t !== 'generate';
-        document.getElementById('tab-analyze').hidden  = t !== 'analyze';
+    // Drag a graph file straight onto the canvas.
+    ['dragover', 'drop'].forEach(type =>
+      canvasWrap.addEventListener(type, e => { e.preventDefault(); }));
+    canvasWrap.addEventListener('drop', e => loadFile(e.dataTransfer?.files?.[0]));
+
+    // ── tabs ──────────────────────────────────────────────────────────────────
+    function showTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b.dataset.tab === name;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
       });
-    });
+      ['generate', 'analyze', 'physics'].forEach(t => { $(`tab-${t}`).hidden = t !== name; });
+      sidebar.classList.remove('collapsed');
+    }
+    document.querySelectorAll('.tab-btn').forEach(btn =>
+      btn.addEventListener('click', () => showTab(btn.dataset.tab)));
+    $('tab-btn-physics').hidden = true;
+
+    $('drawer-toggle').addEventListener('click', () => sidebar.classList.toggle('collapsed'));
 
     // ── generator UI ──────────────────────────────────────────────────────────
     let selectedGen = null;
 
     function buildParamUI(gen) {
-      document.getElementById('gen-params').innerHTML = gen.params.map(p => `
+      $('gen-params').innerHTML = gen.params.map(p => `
         <div class="param-row">
-          <label>${p.label} =</label>
-          <input type="number" id="param-${p.id}"
-            value="${p.default}" min="${p.min}" max="${p.max}"
-            ${p.step !== undefined ? `step="${p.step}"` : ''}>
-        </div>
-      `).join('');
-      document.getElementById('gen-note').textContent = gen.note;
+          <label for="param-${p.id}">${p.label} =</label>
+          <input type="number" id="param-${p.id}" value="${p.default}"
+                 min="${p.min}" max="${p.max}"${p.step !== undefined ? ` step="${p.step}"` : ''}>
+        </div>`).join('');
+      $('gen-note').textContent = gen.note;
     }
 
     function selectGenerator(genId) {
       const gen = findGenerator(genId);
       if (!gen) return;
       selectedGen = gen;
-      document.querySelectorAll('.gen-item').forEach(i => i.classList.remove('active'));
-      const el = document.querySelector(`[data-gen="${genId}"]`);
-      if (el) el.classList.add('active');
+      document.querySelectorAll('.gen-item').forEach(i => i.classList.toggle('active', i.dataset.gen === genId));
       buildParamUI(gen);
     }
 
-    const catEl = document.getElementById('gen-categories');
-    catEl.innerHTML = CATEGORIES.map(cat => `
-      <details ${cat.open ? 'open' : ''}>
+    $('gen-categories').innerHTML = CATEGORIES.map(cat => `
+      <details class="group"${cat.open ? ' open' : ''}>
         <summary>${cat.label}</summary>
         <div class="gen-grid">
-          ${cat.generators.map(g => `<div class="gen-item" data-gen="${g.id}">${g.label}</div>`).join('')}
+          ${cat.generators.map(g => `<button type="button" class="gen-item" data-gen="${g.id}">${g.label}</button>`).join('')}
         </div>
-      </details>
-    `).join('');
+      </details>`).join('');
 
-    catEl.addEventListener('click', e => {
+    $('gen-categories').addEventListener('click', e => {
       const item = e.target.closest('.gen-item');
       if (item) selectGenerator(item.dataset.gen);
     });
 
-    document.getElementById('btn-gen').addEventListener('click', () => {
+    $('btn-gen').addEventListener('click', () => {
       if (!selectedGen) return;
+      const before = snapshot();
       const params = {};
       selectedGen.params.forEach(p => {
-        const el = document.getElementById(`param-${p.id}`);
+        const el = $(`param-${p.id}`);
         if (!el) return;
         params[p.id] = p.type === 'float' ? parseFloat(el.value) : parseInt(el.value);
       });
-      applyGenerator(selectedGen, params);
+      try {
+        applyGenerator(selectedGen, params);
+      } catch (err) {
+        toast(`Could not generate: ${err.message}`, { kind: 'error' });
+        return;
+      }
+      // Generate used to silently destroy hand-drawn work with no way back.
+      if (before.n > 0) {
+        toast(`Replaced the previous graph (${fmtInt(before.n)} vertices)`, {
+          kind: 'warn',
+          action: { label: 'Undo', onClick: () => { const s = history.undo(); if (s) restore(s); } },
+        });
+      }
     });
 
     selectGenerator('complete');
 
     // ── analysis ──────────────────────────────────────────────────────────────
+    let analyzed = false;
 
-    // JS-based analysis for vivagraph mode (mirrors Rust algorithms)
-    function analyzeGraph(g) {
-      const n = g.getNodesCount(), m = g.getLinksCount();
+    function markStale() {
+      if (restoring || !analyzed) return;
+      const snap = snapshot();
+      staleBanner.hidden = false;
+      analysisBody.classList.add('is-stale');
+      clearWitness();
+      // Small graphs are cheap enough to just recompute rather than nag.
+      if (snap.n > 0 && snap.n <= AUTO_ANALYZE_MAX) autoAnalyze();
+    }
+
+    const autoAnalyze = debounce(() => { if (analyzed) runAnalysis(); }, 400);
+    $('btn-restale').addEventListener('click', () => runAnalysis());
+
+    /** JS analysis for force-directed mode (mirrors the Rust algorithms). */
+    function analyzeAdj(n, adj, m) {
       if (n === 0) return null;
-      const ids = []; const idxOf = new Map();
-      g.forEachNode(node => { idxOf.set(node.id, ids.length); ids.push(node.id); });
-      const adj = Array.from({length: n}, () => []);
-      g.forEachLink(link => {
-        const i = idxOf.get(link.fromId), j = idxOf.get(link.toId);
-        if (i !== undefined && j !== undefined) { adj[i].push(j); adj[j].push(i); }
-      });
       const degrees = adj.map(a => a.length);
-      const degSeq  = [...degrees].sort((a, b) => b - a);
-      function bfs(start) {
+      const degSeq = [...degrees].sort((a, b) => b - a);
+      const bfs = start => {
         const dist = new Int32Array(n).fill(-1);
         dist[start] = 0;
         const q = [start];
         for (let h = 0; h < q.length; h++) {
           const v = q[h];
-          for (const u of adj[v]) if (dist[u] === -1) { dist[u] = dist[v]+1; q.push(u); }
+          for (const u of adj[v]) if (dist[u] === -1) { dist[u] = dist[v] + 1; q.push(u); }
         }
         return dist;
-      }
-      const comp = new Int32Array(n).fill(-1); let numComp = 0;
+      };
+      const comp = new Int32Array(n).fill(-1);
+      let numComp = 0;
       for (let s = 0; s < n; s++) {
         if (comp[s] !== -1) continue;
-        bfs(s).forEach((d, i) => { if (d >= 0) comp[i] = numComp; }); numComp++;
+        bfs(s).forEach((d, i) => { if (d >= 0) comp[i] = numComp; });
+        numComp++;
       }
       const isConnected = numComp === 1;
-      const color = new Int8Array(n).fill(-1); let bipartite = true;
+      const colorB = new Int8Array(n).fill(-1);
+      let bipartite = true;
       outer: for (let s = 0; s < n; s++) {
-        if (color[s] !== -1) continue;
-        color[s] = 0; const q = [s];
+        if (colorB[s] !== -1) continue;
+        colorB[s] = 0;
+        const q = [s];
         for (let h = 0; h < q.length; h++) {
           const v = q[h];
           for (const u of adj[v]) {
-            if (color[u] === -1) { color[u] = 1-color[v]; q.push(u); }
-            else if (color[u] === color[v]) { bipartite = false; break outer; }
+            if (colorB[u] === -1) { colorB[u] = 1 - colorB[v]; q.push(u); }
+            else if (colorB[u] === colorB[v]) { bipartite = false; break outer; }
           }
         }
       }
       const oddDeg = degrees.filter(d => d % 2 !== 0).length;
       let diameter = -1;
-      const diam_computed = isConnected && n <= 300;
-      if (diam_computed) {
-        for (let s = 0; s < n; s++) { const d = Math.max(...bfs(s)); if (d > diameter) diameter = d; }
-      }
+      const diamComputed = isConnected && n <= 300;
+      if (diamComputed) for (let s = 0; s < n; s++) { const d = Math.max(...bfs(s)); if (d > diameter) diameter = d; }
       const col = new Int32Array(n);
       for (let v = 0; v < n; v++) {
         const used = new Set(adj[v].map(u => col[u]).filter(c => c > 0));
-        let c = 1; while (used.has(c)) c++; col[v] = c;
+        let c = 1; while (used.has(c)) c++;
+        col[v] = c;
       }
-      const exact = n <= 25; let mis = 0, clique = 0;
+      const exact = n <= 25;
+      let mis = 0, clique = 0;
       if (exact) {
-        const amat = Array.from({length: n}, (_, i) => { const row = new Uint8Array(n); adj[i].forEach(j => { row[j] = 1; }); return row; });
-        function computeMIS(cands, sz) {
+        const amat = Array.from({ length: n }, (_, i) => {
+          const row = new Uint8Array(n); adj[i].forEach(j => { row[j] = 1; }); return row;
+        });
+        const computeMIS = (cands, sz) => {
           if (!cands.length) return sz;
           const v = cands[0], rest = cands.slice(1);
-          return Math.max(computeMIS(rest.filter(u => !amat[v][u]), sz+1), computeMIS(rest, sz));
-        }
-        function computeClique(cands, sz) {
+          return Math.max(computeMIS(rest.filter(u => !amat[v][u]), sz + 1), computeMIS(rest, sz));
+        };
+        const computeClique = (cands, sz) => {
           if (!cands.length) return sz;
           let best = sz;
           for (let i = 0; i < cands.length; i++) {
             if (sz + cands.length - i <= best) break;
             const v = cands[i];
-            best = Math.max(best, computeClique(cands.slice(i+1).filter(u => amat[v][u]), sz+1));
+            best = Math.max(best, computeClique(cands.slice(i + 1).filter(u => amat[v][u]), sz + 1));
           }
           return best;
-        }
+        };
         const all = [...Array(n).keys()];
-        mis = computeMIS(all, 0); clique = computeClique(all, 0);
+        mis = computeMIS(all, 0);
+        clique = computeClique(all, 0);
       }
       const ext = computeExtendedMetrics(n, adj, { edge_count: m, is_connected: isConnected });
       return {
         vertex_count: n, edge_count: m,
-        density: n > 1 ? (2*m)/(n*(n-1)) : 0,
+        density: n > 1 ? (2 * m) / (n * (n - 1)) : 0,
         is_connected: isConnected, connected_components: numComp,
         min_degree: Math.min(...degrees), max_degree: Math.max(...degrees),
-        avg_degree: degrees.reduce((a,b)=>a+b,0)/n, degree_sequence: degSeq,
-        is_bipartite: bipartite,
+        avg_degree: degrees.reduce((a, b) => a + b, 0) / n,
+        degree_sequence: degSeq, is_bipartite: bipartite,
         has_eulerian_circuit: isConnected && oddDeg === 0 && m > 0,
-        has_eulerian_path:    isConnected && oddDeg === 2,
-        diameter, diameter_computed: diam_computed,
+        has_eulerian_path: isConnected && oddDeg === 2,
+        diameter, diameter_computed: diamComputed,
         chromatic_number_greedy: Math.max(...col),
-        max_independent_set: mis, min_vertex_cover: n-mis, max_clique: clique,
+        max_independent_set: mis, min_vertex_cover: n - mis, max_clique: clique,
         exact_computed: exact,
         ...ext,
       };
     }
 
     function runAnalysis() {
-      const analyzeBtn = document.getElementById('btn-analyze');
-      const scrollEl   = document.getElementById('analysis-scroll');
+      const btn = $('btn-analyze');
+      const snap = snapshot();
 
-      let isEmpty = currentMode === 'canvas'
-        ? graph.vertex_count() === 0
-        : !vivaGraph || vivaGraph.getNodesCount() === 0;
-
-      if (isEmpty) {
-        scrollEl.innerHTML = '<p id="empty-msg">Build a graph, then click Analyze.</p>';
+      if (snap.n === 0) {
+        analysisBody.innerHTML = `
+          <div class="empty-state">
+            <span class="glyph" aria-hidden="true">∑</span>
+            <span class="title">Nothing to measure</span>
+            <span class="body">Add a few vertices, or generate a preset graph, then run Analyze.</span>
+          </div>`;
+        staleBanner.hidden = true;
+        analysisBody.classList.remove('is-stale');
+        analyzed = false;
         return;
       }
-      analyzeBtn.disabled = true; analyzeBtn.textContent = '…';
+
+      btn.disabled = true;
+      btn.textContent = 'Working…';
 
       setTimeout(() => {
-        let a;
-        if (currentMode === 'canvas') {
-          a = JSON.parse(graph.analyze());
-          const vertices = JSON.parse(graph.vertices_json());
-          const edges    = JSON.parse(graph.edges_json());
-          const n = vertices.length;
-          const idxOf = new Map(); vertices.forEach((v, i) => idxOf.set(v.id, i));
-          const adj = Array.from({length: n}, () => []);
-          edges.forEach(e => {
-            const i = idxOf.get(e.from), j = idxOf.get(e.to);
-            if (i !== undefined && j !== undefined) { adj[i].push(j); adj[j].push(i); }
-          });
-          const ext = computeExtendedMetrics(n, adj, a);
-          a = { ...a, ...ext };
-        } else {
-          a = analyzeGraph(vivaGraph);
-          if (!a) { analyzeBtn.disabled = false; analyzeBtn.textContent = 'Analyze'; return; }
+        try {
+          const adj = adjacencyOf(snap);
+          let a;
+          if (currentMode === 'canvas') {
+            a = JSON.parse(graph.analyze());
+            a = { ...a, ...computeExtendedMetrics(snap.n, adj, a) };
+          } else {
+            a = analyzeAdj(snap.n, adj, snap.edges.length);
+          }
+          if (!a) return;
+
+          const w = computeWitnesses(snap.n, adj, { connected: a.is_connected });
+          renderAnalysis(a, w, adj);
+          analyzed = true;
+          staleBanner.hidden = true;
+          analysisBody.classList.remove('is-stale');
+          $('analyze-caption').textContent = `${fmtInt(snap.n)} vertices · ${fmtInt(snap.edges.length)} edges`;
+        } catch (err) {
+          toast(`Analysis failed: ${err.message}`, { kind: 'error' });
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Analyze';
         }
-
-        const bool = v => v ? '<span class="val yes">Yes</span>' : '<span class="val no">No</span>';
-        const naV  = (ok, v) => ok ? `<span class="val">${v}</span>` : '<span class="val na">N/A</span>';
-        const row  = (lbl, val) => `<div class="row"><span class="lbl">${lbl}</span>${val}</div>`;
-
-        const diamStr = a.diameter_computed === false
-          ? '<span class="val na">N/A (n &gt; 300)</span>'
-          : a.diameter === -1
-            ? '<span class="val na">∞ (disconnected)</span>'
-            : `<span class="val">${a.diameter}</span>`;
-
-        const exactNote = a.exact_computed ? '' :
-          '<div class="row"><span class="lbl" style="color:#e94560;font-size:0.7rem">n &gt; 25 — NP-hard skipped</span></div>';
-
-        document.getElementById('analysis-scroll').innerHTML = `
-          <details open>
-            <summary>Basic</summary>
-            <div class="section-body">
-              ${row('Vertices', `<span class="val">${a.vertex_count}</span>`)}
-              ${row('Edges',    `<span class="val">${a.edge_count}</span>`)}
-              ${row('Density',  `<span class="val">${(a.density*100).toFixed(1)}%</span>`)}
-              ${row('Is tree',  bool(a.isTree))}
-              ${row('Regular',  a.isRegular ? `<span class="val yes">Yes (k=${a.regularDeg})</span>` : '<span class="val no">No</span>')}
-              ${a.spanningTrees !== null ? row('Spanning trees', `<span class="val">${a.spanningTrees}</span>`) : ''}
-              ${row('Triangles', `<span class="val">${a.triangles}</span>`)}
-              ${a.quadrangles !== null ? row('Quadrangles (C₄)', `<span class="val">${a.quadrangles}</span>`) : ''}
-              ${a.girth !== null ? row('Girth', a.girth === -1 ? '<span class="val na">∞ (acyclic)</span>' : `<span class="val">${a.girth}</span>`) : ''}
-              ${a.pruferSeq ? row('Prüfer seq.', `<span class="val" style="font-size:0.72rem">[${a.pruferSeq.join(', ')}]</span>`) : ''}
-            </div>
-          </details>
-          <details open>
-            <summary>Connectivity</summary>
-            <div class="section-body">
-              ${row('Connected',  bool(a.is_connected))}
-              ${row('Components', `<span class="val">${a.connected_components}</span>`)}
-              ${row('Diameter',   diamStr)}
-              ${a.radius !== null ? row('Radius', `<span class="val">${a.radius}</span>`) : ''}
-            </div>
-          </details>
-          <details open>
-            <summary>Degrees</summary>
-            <div class="section-body">
-              ${row('Min', `<span class="val">${a.min_degree}</span>`)}
-              ${row('Max', `<span class="val">${a.max_degree}</span>`)}
-              ${row('Avg', `<span class="val">${a.avg_degree.toFixed(2)}</span>`)}
-              <div class="degree-seq">(${a.degree_sequence.slice(0,40).join(', ')}${a.degree_sequence.length>40?', …':''})</div>
-            </div>
-          </details>
-          <details open>
-            <summary>Properties</summary>
-            <div class="section-body">
-              ${row('Bipartite',        bool(a.is_bipartite))}
-              ${row('Eulerian circuit', bool(a.has_eulerian_circuit))}
-              ${row('Eulerian path',    bool(a.has_eulerian_path))}
-            </div>
-          </details>
-          <details>
-            <summary>Degree Indices</summary>
-            <div class="section-body">
-              ${row('Zagreb M₁',   `<span class="val">${a.m1}</span>`)}
-              ${row('Zagreb M₂',   `<span class="val">${a.m2}</span>`)}
-              ${row('Forgotten F', `<span class="val">${a.forgotten}</span>`)}
-              ${row('Randić',      `<span class="val">${a.randic}</span>`)}
-              ${row('Harmonic',    `<span class="val">${a.harmonic}</span>`)}
-              ${row('Geo.-Arith.', `<span class="val">${a.ga}</span>`)}
-              ${row('Sum Conn.',   `<span class="val">${a.sumConn}</span>`)}
-              ${row('Aug. Zagreb', `<span class="val">${a.azi}</span>`)}
-              ${row('Albertson',   `<span class="val">${a.albertson}</span>`)}
-            </div>
-          </details>
-          <details>
-            <summary>Distance Indices</summary>
-            <div class="section-body">
-              ${a.distComputed ? `
-                ${row('Wiener',        `<span class="val">${a.wiener}</span>`)}
-                ${row('Hyper-Wiener',  `<span class="val">${a.hyperWiener}</span>`)}
-                ${row('Avg. distance', `<span class="val">${a.avgDist}</span>`)}
-                ${row('Harary',        `<span class="val">${a.harary}</span>`)}
-                ${row('Deg. Distance', `<span class="val">${a.degDist}</span>`)}
-                ${row('Gutman',        `<span class="val">${a.gutman}</span>`)}
-                ${a.mostar  !== null ? row('Mostar',  `<span class="val">${a.mostar}</span>`)  : ''}
-                ${a.szeged  !== null ? row('Szeged',  `<span class="val">${a.szeged}</span>`)  : ''}
-                ${a.piIndex !== null ? row('PI',      `<span class="val">${a.piIndex}</span>`) : ''}
-              ` : '<div class="row"><span class="lbl" style="color:#666;font-style:italic">N/A (disconnected or n&gt;300)</span></div>'}
-            </div>
-          </details>
-          <details>
-            <summary>Eccentricity Indices</summary>
-            <div class="section-body">
-              ${a.totalEcc !== null ? `
-                ${row('Total eccentricity', `<span class="val">${a.totalEcc}</span>`)}
-                ${row('Avg. eccentricity',  `<span class="val">${a.avgEcc}</span>`)}
-                ${row('Eccentric conn.',    `<span class="val">${a.eccConn}</span>`)}
-                ${row('Conn. eccentric',    `<span class="val">${a.connEcc}</span>`)}
-              ` : '<div class="row"><span class="lbl" style="color:#666;font-style:italic">N/A (disconnected or n&gt;300)</span></div>'}
-            </div>
-          </details>
-          <details>
-            <summary>Spectral <small style="color:#555;text-transform:none;font-weight:400;letter-spacing:0">(n≤20)</small></summary>
-            <div class="section-body">
-              ${a.adjSpectrum ? `
-                ${row('Spectral radius',   `<span class="val">${a.spectralRadius}</span>`)}
-                ${row('Energy',            `<span class="val">${a.energy}</span>`)}
-                ${row('Estrada index',     `<span class="val">${a.estrada}</span>`)}
-                <div class="degree-seq">λ: [${a.adjSpectrum.join(', ')}]</div>
-                ${row('Fiedler value',     `<span class="val">${a.fiedler}</span>`)}
-                ${row('Lap. energy (LEL)', `<span class="val">${a.lel}</span>`)}
-                <div class="degree-seq">μ: [${a.lapSpectrum.join(', ')}]</div>
-                ${row('SL energy',         `<span class="val">${a.slEnergy}</span>`)}
-                <div class="degree-seq">q: [${a.slSpectrum.join(', ')}]</div>
-              ` : '<div class="row"><span class="val na">N/A (n &gt; 20)</span></div>'}
-            </div>
-          </details>
-          <details>
-            <summary>Matching &amp; Coloring</summary>
-            <div class="section-body">
-              ${row('Max matching',         `<span class="val">${a.matchingSize}</span>`)}
-              ${row('Chromatic # (greedy)', `<span class="val">${a.chromatic_number_greedy}</span>`)}
-              ${row('Chromatic index',      `<span class="val">${a.chromaticIndex}</span>`)}
-            </div>
-          </details>
-          <details open>
-            <summary>NP-Hard <small style="color:#555;text-transform:none;font-weight:400;letter-spacing:0">(n≤25/15)</small></summary>
-            <div class="section-body">
-              ${exactNote}
-              ${row('Max independent set', naV(a.exact_computed, a.max_independent_set))}
-              ${row('Min vertex cover',    naV(a.exact_computed, a.min_vertex_cover))}
-              ${row('Max clique',          naV(a.exact_computed, a.max_clique))}
-              ${a.hamiltonianCycle !== null
-                ? row('Hamiltonian cycle', bool(a.hamiltonianCycle))
-                : row('Hamiltonian cycle', '<span class="val na">N/A (n &gt; 15)</span>')}
-              ${a.hamiltonianPath !== null
-                ? row('Hamiltonian path', bool(a.hamiltonianPath))
-                : row('Hamiltonian path', '<span class="val na">N/A (n &gt; 15)</span>')}
-            </div>
-          </details>
-        `;
-
-        analyzeBtn.disabled = false; analyzeBtn.textContent = 'Analyze';
       }, 10);
     }
 
-    document.getElementById('btn-analyze').addEventListener('click', runAnalysis);
+    $('btn-analyze').addEventListener('click', runAnalysis);
+
+    // ── analysis rendering, with clickable witnesses ──────────────────────────
+    function renderAnalysis(a, w, adj) {
+      const bool = v => v ? '<span class="val yes">Yes</span>' : '<span class="val no">No</span>';
+      const naV = (ok, v) => ok ? `<span class="val">${v}</span>` : '<span class="val na">N/A</span>';
+      const row = (lbl, val, key) =>
+        `<div class="row${key ? ' clickable' : ''}"${key ? ` data-witness="${key}" tabindex="0" role="button"` : ''}>` +
+        `<span class="lbl">${lbl}</span>${val}</div>`;
+
+      const diamStr = a.diameter_computed === false
+        ? '<span class="val na">N/A (n &gt; 300)</span>'
+        : a.diameter === -1
+          ? '<span class="val na">∞ (disconnected)</span>'
+          : `<span class="val">${a.diameter}</span>`;
+
+      const exactNote = a.exact_computed ? '' :
+        `<div class="row"><span class="lbl" style="color:var(--warn);font-size:0.72rem">n &gt; 25 — exact NP-hard values skipped</span></div>`;
+
+      analysisBody.innerHTML = `
+        <details class="group" open>
+          <summary>Basic</summary>
+          <div class="section-body">
+            ${row('Vertices', `<span class="val">${a.vertex_count}</span>`)}
+            ${row('Edges', `<span class="val">${a.edge_count}</span>`)}
+            ${row('Density', `<span class="val">${(a.density * 100).toFixed(1)}%</span>`)}
+            ${row('Is tree', bool(a.isTree))}
+            ${row('Regular', a.isRegular ? `<span class="val yes">Yes (k=${a.regularDeg})</span>` : '<span class="val no">No</span>')}
+            ${a.spanningTrees !== null ? row('Spanning trees', `<span class="val">${a.spanningTrees}</span>`) : ''}
+            ${row('Triangles', `<span class="val">${a.triangles}</span>`)}
+            ${a.quadrangles !== null ? row('Quadrangles (C₄)', `<span class="val">${a.quadrangles}</span>`) : ''}
+            ${a.girth !== null ? row('Girth',
+              a.girth === -1 ? '<span class="val na">∞ (acyclic)</span>' : `<span class="val">${a.girth}</span>`,
+              w.girthCycle ? 'girth' : null) : ''}
+            ${a.pruferSeq ? `<div class="seq">Prüfer: [${a.pruferSeq.join(', ')}]</div>` : ''}
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>Connectivity</summary>
+          <div class="section-body">
+            ${row('Connected', bool(a.is_connected))}
+            ${row('Components', `<span class="val">${a.connected_components}</span>`,
+                  a.connected_components > 1 ? 'components' : null)}
+            ${row('Diameter', diamStr, w.diametralPath ? 'diameter' : null)}
+            ${a.radius !== null ? row('Radius', `<span class="val">${a.radius}</span>`) : ''}
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>Degrees</summary>
+          <div class="section-body">
+            ${row('Min', `<span class="val">${a.min_degree}</span>`)}
+            ${row('Max', `<span class="val">${a.max_degree}</span>`)}
+            ${row('Avg', `<span class="val">${a.avg_degree.toFixed(2)}</span>`)}
+            <div class="seq">(${a.degree_sequence.slice(0, 40).join(', ')}${a.degree_sequence.length > 40 ? ', …' : ''})</div>
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>Properties</summary>
+          <div class="section-body">
+            ${row('Bipartite', bool(a.is_bipartite), w.bipartition ? 'bipartite' : null)}
+            ${row('Eulerian circuit', bool(a.has_eulerian_circuit))}
+            ${row('Eulerian path', bool(a.has_eulerian_path))}
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>Matching &amp; Colouring</summary>
+          <div class="section-body">
+            ${row('Max matching', `<span class="val">${a.matchingSize}</span>`, w.matching.length ? 'matching' : null)}
+            ${row('Chromatic # (greedy)', `<span class="val">${a.chromatic_number_greedy}</span>`, 'coloring')}
+            ${row('Chromatic index', `<span class="val">${a.chromaticIndex}</span>`)}
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>NP-Hard <span class="cap">(n≤25 / 15)</span></summary>
+          <div class="section-body">
+            ${exactNote}
+            ${row('Max independent set', naV(a.exact_computed, a.max_independent_set), w.independentSet ? 'mis' : null)}
+            ${row('Min vertex cover', naV(a.exact_computed, a.min_vertex_cover), w.vertexCover ? 'cover' : null)}
+            ${row('Max clique', naV(a.exact_computed, a.max_clique), w.clique ? 'clique' : null)}
+            ${row('Hamiltonian cycle',
+              a.hamiltonianCycle !== null ? bool(a.hamiltonianCycle) : '<span class="val na">N/A (n &gt; 15)</span>',
+              w.hamiltonianCycle ? 'hamcycle' : null)}
+            ${row('Hamiltonian path',
+              a.hamiltonianPath !== null ? bool(a.hamiltonianPath) : '<span class="val na">N/A (n &gt; 15)</span>',
+              w.hamiltonianPath ? 'hampath' : null)}
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>Degree Indices</summary>
+          <div class="section-body">
+            ${row('Zagreb M₁', `<span class="val">${a.m1}</span>`)}
+            ${row('Zagreb M₂', `<span class="val">${a.m2}</span>`)}
+            ${row('Forgotten F', `<span class="val">${a.forgotten}</span>`)}
+            ${row('Randić', `<span class="val">${a.randic}</span>`)}
+            ${row('Harmonic', `<span class="val">${a.harmonic}</span>`)}
+            ${row('Geo.-Arith.', `<span class="val">${a.ga}</span>`)}
+            ${row('Sum Conn.', `<span class="val">${a.sumConn}</span>`)}
+            ${row('Aug. Zagreb', `<span class="val">${a.azi}</span>`)}
+            ${row('Albertson', `<span class="val">${a.albertson}</span>`)}
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>Distance Indices</summary>
+          <div class="section-body">
+            ${a.distComputed ? `
+              ${row('Wiener', `<span class="val">${a.wiener}</span>`)}
+              ${row('Hyper-Wiener', `<span class="val">${a.hyperWiener}</span>`)}
+              ${row('Avg. distance', `<span class="val">${a.avgDist}</span>`)}
+              ${row('Harary', `<span class="val">${a.harary}</span>`)}
+              ${row('Deg. Distance', `<span class="val">${a.degDist}</span>`)}
+              ${row('Gutman', `<span class="val">${a.gutman}</span>`)}
+              ${a.mostar !== null ? row('Mostar', `<span class="val">${a.mostar}</span>`) : ''}
+              ${a.szeged !== null ? row('Szeged', `<span class="val">${a.szeged}</span>`) : ''}
+              ${a.piIndex !== null ? row('PI', `<span class="val">${a.piIndex}</span>`) : ''}
+            ` : '<div class="row"><span class="lbl na" style="font-style:italic">N/A (disconnected or n&gt;300)</span></div>'}
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>Eccentricity Indices</summary>
+          <div class="section-body">
+            ${a.totalEcc !== null ? `
+              ${row('Total eccentricity', `<span class="val">${a.totalEcc}</span>`)}
+              ${row('Avg. eccentricity', `<span class="val">${a.avgEcc}</span>`)}
+              ${row('Eccentric conn.', `<span class="val">${a.eccConn}</span>`)}
+              ${row('Conn. eccentric', `<span class="val">${a.connEcc}</span>`)}
+            ` : '<div class="row"><span class="lbl na" style="font-style:italic">N/A (disconnected or n&gt;300)</span></div>'}
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>Spectral <span class="cap">(n≤20)</span></summary>
+          <div class="section-body">
+            ${a.adjSpectrum ? `
+              ${row('Spectral radius', `<span class="val">${a.spectralRadius}</span>`)}
+              ${row('Energy', `<span class="val">${a.energy}</span>`)}
+              ${row('Estrada index', `<span class="val">${a.estrada}</span>`)}
+              <div class="seq">λ: [${a.adjSpectrum.join(', ')}]</div>
+              ${row('Fiedler value', `<span class="val">${a.fiedler}</span>`)}
+              ${row('Lap. energy (LEL)', `<span class="val">${a.lel}</span>`)}
+              <div class="seq">μ: [${a.lapSpectrum.join(', ')}]</div>
+              ${row('SL energy', `<span class="val">${a.slEnergy}</span>`)}
+            ` : '<div class="row"><span class="val na">N/A (n &gt; 20)</span></div>'}
+          </div>
+        </details>
+      `;
+
+      wireWitnessRows(w, adj);
+    }
+
+    function wireWitnessRows(w, adj) {
+      const P = COLORS.ramp;
+
+      const builders = {
+        clique: () => ({
+          title: `Maximum clique (${w.clique.length})`,
+          verts: w.clique, edges: inducedEdges(w.clique, adj),
+          vertColor: P[0], edgeColor: P[0], dim: true,
+          legend: [[P[0], `${w.clique.length} mutually adjacent vertices`]],
+        }),
+        mis: () => ({
+          title: `Maximum independent set (${w.independentSet.length})`,
+          verts: w.independentSet, vertColor: P[3], dim: true,
+          legend: [[P[3], `${w.independentSet.length} pairwise non-adjacent vertices`]],
+        }),
+        cover: () => ({
+          title: `Minimum vertex cover (${w.vertexCover.length})`,
+          verts: w.vertexCover, vertColor: P[4], dim: true,
+          legend: [[P[4], `${w.vertexCover.length} vertices touching every edge`]],
+        }),
+        coloring: () => {
+          const colors = {};
+          w.coloring.colors.forEach((c, i) => { colors[i] = P[(c - 1) % P.length]; });
+          return {
+            title: `Greedy colouring (${w.coloring.k} colours)`,
+            vertexColors: colors,
+            legend: Array.from({ length: w.coloring.k }, (_, i) => [P[i % P.length], `Colour ${i + 1}`]),
+          };
+        },
+        bipartite: () => {
+          const colors = {};
+          w.bipartition.left.forEach(v => { colors[v] = P[3]; });
+          w.bipartition.right.forEach(v => { colors[v] = P[1]; });
+          return {
+            title: 'Bipartition',
+            vertexColors: colors,
+            legend: [[P[3], `Part A (${w.bipartition.left.length})`], [P[1], `Part B (${w.bipartition.right.length})`]],
+          };
+        },
+        components: () => {
+          const colors = {};
+          w.components.forEach((comp, i) => comp.forEach(v => { colors[v] = P[i % P.length]; }));
+          return {
+            title: `Connected components (${w.components.length})`,
+            vertexColors: colors,
+            legend: w.components.slice(0, 6).map((c, i) => [P[i % P.length], `Component ${i + 1} (${c.length})`]),
+          };
+        },
+        matching: () => ({
+          title: `Maximum matching (${w.matching.length} edges)`,
+          edges: w.matching, verts: w.matching.flat(),
+          vertColor: P[0], edgeColor: P[0], dim: true,
+          legend: [[P[0], `${w.matching.length} pairwise disjoint edges`]],
+        }),
+        hamcycle: () => ({
+          title: 'Hamiltonian cycle',
+          verts: w.hamiltonianCycle, edges: pathEdges(w.hamiltonianCycle, true),
+          vertColor: P[2], edgeColor: P[2], dim: true,
+          legend: [[P[2], `Visits all ${w.hamiltonianCycle.length} vertices and returns`]],
+        }),
+        hampath: () => ({
+          title: 'Hamiltonian path',
+          verts: w.hamiltonianPath, edges: pathEdges(w.hamiltonianPath),
+          vertColor: P[2], edgeColor: P[2], dim: true,
+          legend: [[P[2], `Visits all ${w.hamiltonianPath.length} vertices once`]],
+        }),
+        diameter: () => ({
+          title: `Diametral path (${w.diametralPath.length - 1} hops)`,
+          verts: w.diametralPath, edges: pathEdges(w.diametralPath),
+          vertColor: P[5], edgeColor: P[5], dim: true,
+          legend: [[P[5], 'A longest shortest-path in the graph']],
+        }),
+        girth: () => ({
+          title: `Shortest cycle (${w.girthCycle.length})`,
+          verts: w.girthCycle, edges: pathEdges(w.girthCycle, true),
+          vertColor: P[1], edgeColor: P[1], dim: true,
+          legend: [[P[1], `A cycle of length ${w.girthCycle.length}`]],
+        }),
+      };
+
+      analysisBody.querySelectorAll('[data-witness]').forEach(rowEl => {
+        const key = rowEl.dataset.witness;
+        const activate = () => {
+          if (rowEl.classList.contains('showing')) { clearWitness(); return; }
+          const build = builders[key];
+          if (build) showWitness(build(), rowEl);
+        };
+        rowEl.addEventListener('click', activate);
+        rowEl.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+        });
+      });
+    }
+
+    // ── theme ─────────────────────────────────────────────────────────────────
+    $('theme-toggle').addEventListener('click', () => {
+      toggleTheme();
+      COLORS = palette();
+      render();
+      if (currentMode === 'vivagraph' && vivaGraph) applyToVivagraph(snapshot());
+    });
 
     // ── resize ────────────────────────────────────────────────────────────────
+    // Only the drawing surface changes; world coordinates are untouched, so
+    // nothing is lost — a previously off-screen graph comes back with Fit.
     function resize() {
-      canvas.width  = canvasWrap.clientWidth;
-      canvas.height = canvasWrap.clientHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = canvasWrap.clientWidth * dpr;
+      canvas.height = canvasWrap.clientHeight * dpr;
+      canvas.style.width = `${canvasWrap.clientWidth}px`;
+      canvas.style.height = `${canvasWrap.clientHeight}px`;
       render();
     }
     window.addEventListener('resize', resize);
+
+    // ── boot ──────────────────────────────────────────────────────────────────
     resize();
+    selectTool('vertex');
+
+    const restored = loadGraph();
+    if (restored?.graph?.n > 0) {
+      applyLoaded(restored.graph, { record: false });
+      history.reset(snapshot());
+      updateStats();
+      const when = restored.savedAt ? new Date(restored.savedAt).toLocaleString() : 'earlier';
+      toast(`Restored your last graph (${fmtInt(restored.graph.n)} vertices, saved ${when})`, {
+        kind: 'ok',
+        timeout: 6000,
+        action: {
+          label: 'Discard',
+          onClick: () => { clearCanvasGraph(); clearWitness(); commit(); },
+        },
+      });
+    } else {
+      updateStats();
+    }
   </script>
 </body>
 </html>

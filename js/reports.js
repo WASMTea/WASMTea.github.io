@@ -1,5 +1,5 @@
 // ── Graph analysis helpers & computeExtendedMetrics ──────────────────────────
-// Shared between graph.html, large-graph.html, and the test suite.
+// Shared between graph.html, conjecture.html, and the test suite.
 
 export function jacobiEig(M, n) {
   const A = M.map(row => Float64Array.from(row));
